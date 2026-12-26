@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Universal Live Capsule</string>
+    <string name="notification_listener_label">Universal Live Capsule Listener</string>
+</resources>

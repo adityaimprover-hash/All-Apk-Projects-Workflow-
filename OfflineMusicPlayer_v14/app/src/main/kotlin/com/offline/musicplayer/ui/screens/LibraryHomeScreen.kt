@@ -1,0 +1,733 @@
+package com.offline.musicplayer.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.offline.musicplayer.core.model.Album
+import com.offline.musicplayer.core.model.Artist
+import com.offline.musicplayer.core.model.LibraryFilter
+import com.offline.musicplayer.core.model.MusicFolder
+import com.offline.musicplayer.core.model.Playlist
+import com.offline.musicplayer.core.model.Song
+import com.offline.musicplayer.core.model.SortDirection
+import com.offline.musicplayer.core.model.SortOrder
+import com.offline.musicplayer.ui.components.SongListItem
+import com.offline.musicplayer.ui.theme.AppWindowInsets
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryHomeScreen(
+    songs: List<Song>,
+    albums: List<Album>,
+    artists: List<Artist>,
+    folders: List<MusicFolder>,
+    playlists: List<Playlist>,
+    currentSongId: Long?,
+    searchQuery: String,
+    sortOrder: SortOrder,
+    sortDirection: SortDirection,
+    selectedFilter: LibraryFilter,
+    isScanning: Boolean,
+    showHiddenFolders: Boolean,
+    onSearchQueryChange: (String) -> Unit,
+    onSelectSort: (SortOrder) -> Unit,
+    onSelectFilter: (LibraryFilter) -> Unit,
+    onRescan: () -> Unit,
+    onAddCustomFolder: () -> Unit,
+    onToggleShowHiddenFolders: () -> Unit,
+    onToggleFolderHidden: (MusicFolder) -> Unit,
+    onPlaySongs: (List<Song>, Int) -> Unit,
+    onOpenAlbum: (Album) -> Unit,
+    onOpenArtist: (Artist) -> Unit,
+    onOpenFolder: (MusicFolder) -> Unit,
+    onOpenPlaylist: (Playlist) -> Unit,
+    onRequestCreatePlaylist: () -> Unit,
+    onDeletePlaylist: (Long) -> Unit,
+    onToggleFavorite: (Song) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onShowSongInfo: (Song) -> Unit,
+    onShareSong: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val tabs = listOf("Songs", "Albums", "Artists", "Folders", "Playlists")
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var searchActive by remember { mutableStateOf(false) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    val layoutDirection = LocalLayoutDirection.current
+
+    Scaffold(
+        contentWindowInsets = AppWindowInsets.screenContent,
+        topBar = {
+            TopAppBar(
+                modifier = Modifier.testTag("library_top_bar"),
+                windowInsets = AppWindowInsets.topBar,
+                title = {
+                    if (searchActive) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = onSearchQueryChange,
+                            placeholder = { Text("Search title, artist, album") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        Text("Music Library")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        if (searchActive) {
+                            onSearchQueryChange("")
+                            searchActive = false
+                        } else {
+                            searchActive = true
+                            selectedTab = 0
+                        }
+                    }) {
+                        Icon(
+                            imageVector = if (searchActive) Icons.Default.Close else Icons.Default.Search,
+                            contentDescription = "Search"
+                        )
+                    }
+
+                    Box {
+                        IconButton(onClick = { sortMenuOpen = true }) {
+                            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort")
+                        }
+                        DropdownMenu(
+                            expanded = sortMenuOpen,
+                            onDismissRequest = { sortMenuOpen = false }
+                        ) {
+                            SortOrder.entries.forEach { order ->
+                                val marker = if (order == sortOrder) {
+                                    if (sortDirection == SortDirection.ASC) " ↑" else " ↓"
+                                } else ""
+                                DropdownMenuItem(
+                                    text = { Text("${order.label}$marker") },
+                                    onClick = {
+                                        sortMenuOpen = false
+                                        onSelectSort(order)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    IconButton(onClick = onRescan, enabled = !isScanning) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Rescan storage")
+                    }
+
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        val bottomContentPadding = padding.calculateBottomPadding()
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    top = padding.calculateTopPadding(),
+                    start = padding.calculateStartPadding(layoutDirection),
+                    end = padding.calculateEndPadding(layoutDirection)
+                )
+                .testTag("library_body_container")
+        ) {
+            val availableContentHeight = (maxHeight - bottomContentPadding).coerceAtLeast(0.dp)
+            val targetTopSpacing = (availableContentHeight * 0.065f).coerceIn(24.dp, 52.dp)
+            val navigationTopSpacing = minOf(
+                targetTopSpacing,
+                (availableContentHeight * 0.18f).coerceAtLeast(16.dp)
+            )
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Intentional responsive vertical space below TopAppBar so the two-row navigation
+                // sits inside the lower target region rather than directly beneath the toolbar.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(navigationTopSpacing)
+                        .testTag("library_navigation_top_spacer")
+                ) {
+                    if (isScanning) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter)
+                        )
+                    }
+                }
+
+                // Unified responsive two-row navigation container:
+                // Row 1: Custom equal-width Row for all 5 main tabs (Songs, Albums, Artists, Folders, Playlists)
+                // Row 2: Horizontally scrollable filter chips (All, Favorites, Recently Added, Recently Played)
+                val filterScrollState = rememberScrollState()
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("library_navigation_container")
+                ) {
+                    val tabWidth = maxWidth / tabs.size
+                    val tabHorizontalPadding = if (tabWidth < 68.dp) 1.dp else 2.dp
+                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val effectiveTabWidthDp = (tabWidth - tabHorizontalPadding * 2).value.coerceAtLeast(1f)
+                    // Conservative width estimate (~4.35em for "Playlists") prevents clipping on narrow widths.
+                    val maxFittingSp = effectiveTabWidthDp / (4.35f * fontScale)
+                    val baseFontSizeSp = when {
+                        tabWidth < 64.dp -> 10f
+                        tabWidth < 70.dp -> 11f
+                        tabWidth < 80.dp -> 12f
+                        else -> 13f
+                    }
+                    val tabFontSize = minOf(baseFontSizeSp, maxFittingSp).coerceAtLeast(9f).sp
+                    val tabHeight = if (fontScale > 1.25f) 52.dp else 48.dp
+                    val filterHorizontalPadding = if (maxWidth < 340.dp) 12.dp else 16.dp
+                    val filterChipSpacing = if (maxWidth < 340.dp) 6.dp else 8.dp
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Row 1 — Main Navigation
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup()
+                                .testTag("library_tab_row"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            tabs.forEachIndexed { idx, label ->
+                                val isSelected = selectedTab == idx
+                                val labelColor = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(tabHeight)
+                                        .selectable(
+                                            selected = isSelected,
+                                            role = Role.Tab,
+                                            onClick = { selectedTab = idx }
+                                        )
+                                        .testTag("library_tab_${label.lowercase()}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .padding(horizontal = tabHorizontalPadding),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontSize = tabFontSize,
+                                                lineHeight = (tabFontSize.value + 4f).sp,
+                                                letterSpacing = 0.sp,
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                            ),
+                                            color = labelColor,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Clip,
+                                            modifier = Modifier.testTag("library_tab_text_${label.lowercase()}")
+                                        )
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.72f)
+                                            .height(2.dp)
+                                            .background(
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    Color.Transparent
+                                                },
+                                                shape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
+                                            )
+                                            .let { mod ->
+                                                if (isSelected) {
+                                                    mod.testTag("library_tab_indicator_${label.lowercase()}")
+                                                } else {
+                                                    mod
+                                                }
+                                            }
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+
+                        // Row 2 — Filter Navigation
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(filterScrollState)
+                                .padding(horizontal = filterHorizontalPadding, vertical = 8.dp)
+                                .testTag("library_filter_row"),
+                            horizontalArrangement = Arrangement.spacedBy(filterChipSpacing),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LibraryFilter.entries.forEach { filter ->
+                                FilterChip(
+                                    selected = selectedFilter == filter,
+                                    onClick = {
+                                        if (selectedTab != 0) {
+                                            selectedTab = 0
+                                        }
+                                        onSelectFilter(filter)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = filter.label,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("library_filter_${filter.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("library_content_container")
+                ) {
+                    when (selectedTab) {
+                        0 -> SongsTabContent(
+                            songs = songs,
+                            currentSongId = currentSongId,
+                            bottomContentPadding = bottomContentPadding,
+                            onPlaySongs = onPlaySongs,
+                            onToggleFavorite = onToggleFavorite,
+                            onAddToPlaylist = onAddToPlaylist,
+                            onShowSongInfo = onShowSongInfo,
+                            onShareSong = onShareSong,
+                            onDeleteSong = onDeleteSong
+                        )
+                        1 -> AlbumsTabContent(
+                            albums = albums,
+                            bottomContentPadding = bottomContentPadding,
+                            onOpenAlbum = onOpenAlbum
+                        )
+                        2 -> ArtistsTabContent(
+                            artists = artists,
+                            bottomContentPadding = bottomContentPadding,
+                            onOpenArtist = onOpenArtist
+                        )
+                        3 -> FoldersTabContent(
+                            folders = folders,
+                            showHiddenFolders = showHiddenFolders,
+                            bottomContentPadding = bottomContentPadding,
+                            onAddCustomFolder = onAddCustomFolder,
+                            onToggleShowHiddenFolders = onToggleShowHiddenFolders,
+                            onToggleFolderHidden = onToggleFolderHidden,
+                            onOpenFolder = onOpenFolder
+                        )
+                        4 -> PlaylistsTabContent(
+                            playlists = playlists,
+                            bottomContentPadding = bottomContentPadding,
+                            onCreatePlaylist = onRequestCreatePlaylist,
+                            onOpenPlaylist = onOpenPlaylist,
+                            onDeletePlaylist = onDeletePlaylist
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongsTabContent(
+    songs: List<Song>,
+    currentSongId: Long?,
+    bottomContentPadding: Dp,
+    onPlaySongs: (List<Song>, Int) -> Unit,
+    onToggleFavorite: (Song) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onShowSongInfo: (Song) -> Unit,
+    onShareSong: (Song) -> Unit,
+    onDeleteSong: (Song) -> Unit
+) {
+    if (songs.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = bottomContentPadding),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("No songs found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("library_songs_list"),
+            contentPadding = PaddingValues(bottom = bottomContentPadding)
+        ) {
+            itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                SongListItem(
+                    song = song,
+                    isCurrentSong = song.id == currentSongId,
+                    onClick = { onPlaySongs(songs, index) },
+                    onToggleFavorite = { onToggleFavorite(song) },
+                    onAddToPlaylist = { onAddToPlaylist(song) },
+                    onShowInfo = { onShowSongInfo(song) },
+                    onShare = { onShareSong(song) },
+                    onDelete = { onDeleteSong(song) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumsTabContent(
+    albums: List<Album>,
+    bottomContentPadding: Dp,
+    onOpenAlbum: (Album) -> Unit
+) {
+    if (albums.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = bottomContentPadding),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("No albums found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = bottomContentPadding)
+    ) {
+        items(albums, key = { it.name }) { album ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenAlbum(album) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (!album.artworkPath.isNullOrBlank()) {
+                        AsyncImage(
+                            model = File(album.artworkPath!!),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(48.dp)
+                        )
+                    } else {
+                        Icon(Icons.Default.Album, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(album.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${album.artist} • ${album.songCount} songs",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistsTabContent(
+    artists: List<Artist>,
+    bottomContentPadding: Dp,
+    onOpenArtist: (Artist) -> Unit
+) {
+    if (artists.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = bottomContentPadding),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("No artists found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = bottomContentPadding)
+    ) {
+        items(artists, key = { it.name }) { artist ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenArtist(artist) }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(artist.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${artist.albumCount} albums • ${artist.songCount} songs",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FoldersTabContent(
+    folders: List<MusicFolder>,
+    showHiddenFolders: Boolean,
+    bottomContentPadding: Dp,
+    onAddCustomFolder: () -> Unit,
+    onToggleShowHiddenFolders: () -> Unit,
+    onToggleFolderHidden: (MusicFolder) -> Unit,
+    onOpenFolder: (MusicFolder) -> Unit
+) {
+    val displayed = if (showHiddenFolders) folders else folders.filterNot { it.isHidden }
+    val hiddenCount = folders.count { it.isHidden }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedButton(onClick = onAddCustomFolder) {
+                Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add Folder")
+            }
+
+            FilterChip(
+                selected = showHiddenFolders,
+                onClick = onToggleShowHiddenFolders,
+                label = { Text("Hidden ($hiddenCount)") }
+            )
+        }
+
+        if (displayed.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = bottomContentPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("No music folders found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomContentPadding)
+            ) {
+                items(displayed, key = { it.path }) { folder ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenFolder(folder) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Folder,
+                            contentDescription = null,
+                            tint = if (folder.isHidden) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (folder.isHidden) "${folder.name} (Hidden)" else folder.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${folder.songCount} songs • ${folder.path}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = { onToggleFolderHidden(folder) }) {
+                            Icon(
+                                imageVector = if (folder.isHidden) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                contentDescription = if (folder.isHidden) "Unhide Folder" else "Hide Folder"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistsTabContent(
+    playlists: List<Playlist>,
+    bottomContentPadding: Dp,
+    onCreatePlaylist: () -> Unit,
+    onOpenPlaylist: (Playlist) -> Unit,
+    onDeletePlaylist: (Long) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            OutlinedButton(onClick = onCreatePlaylist) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("New Playlist")
+            }
+        }
+
+        if (playlists.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = bottomContentPadding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("No playlists created.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomContentPadding)
+            ) {
+                items(playlists, key = { it.id }) { playlist ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenPlaylist(playlist) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(playlist.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${playlist.songCount} songs",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onDeletePlaylist(playlist.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete playlist")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,14 @@
+SADIE II Binaural Database (Release v2-2, June 18, 2024) — Subject D1 (Neumann KU100 Mannequin)
+License: Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+Commercial use, modification, and redistribution are permitted with attribution.
+
+Copyright University of York (The Audio Lab, Department of Electronic Engineering, University of York, UK)
+Official Dataset Page: https://www.york.ac.uk/sadie-project/database.html
+Official Zenodo Distribution: https://zenodo.org/records/12092466 (DOI: 10.5281/zenodo.12092466)
+Academic Citation: C. Armstrong, L. Thresh, D. Murphy, and G. Kearney, "A Perceptual Evaluation of
+Individual and Non-Individual HRTFs: A Case Study of the SADIE II Database," Applied Sciences,
+8(11), 2029, 2018. DOI: https://doi.org/10.3390/app8112029
+
+Derivation Notice: hrir_measured_44100.omph and hrir_measured_48000.omph extract 7 virtual speaker
+directions (Center 0/0, FL +30/0, FR -30/0, SL +110/0, SR -110/0, HL +45/+35, HR -45/+35, 256 taps)
+from SADIE II Subject D1 HRIRs using scripts/convert_hrtf_to_omph.py with global energy normalization.

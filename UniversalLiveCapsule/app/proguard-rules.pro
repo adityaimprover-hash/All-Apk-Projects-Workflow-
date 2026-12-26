@@ -1,0 +1,2 @@
+-keep class com.aditya.universallivecapsule.model.** { *; }
+-dontwarn android.os.SystemProperties

@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: offline-musicplayer-lyrics-ai
+    runtime: python
+    plan: free
+    rootDir: OfflineMusicPlayer_v31/backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: LYRICS_BACKEND_API_KEY
+        sync: false          # set your own secret in the Render dashboard
+      - key: LYRICS_AI_API_KEY
+        sync: false          # transcription provider key (OpenAI/Groq/etc.)
+      - key: LYRICS_AI_ENDPOINT
+        value: https://api.openai.com/v1/audio/transcriptions
+      - key: LYRICS_AI_MODEL
+        value: whisper-1

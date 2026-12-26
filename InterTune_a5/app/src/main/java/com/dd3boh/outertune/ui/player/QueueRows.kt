@@ -1,0 +1,80 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ */
+
+package com.dd3boh.outertune.ui.player
+
+import com.dd3boh.outertune.models.MediaMetadata
+import kotlin.math.abs
+
+/**
+ * The rows of the queue's list, each under a name of its own that it keeps.
+ *
+ * A list tells its rows apart by a key, and here that is made of the song's id and a number that
+ * says which place in the queue is meant (MediaMetadata.composeUidWorkaround: a queue can hold one
+ * song twice). That number used to be the row's position. So a song removed, moved or
+ * added gave every row after it a new key, the list took them all for rows it had never seen and
+ * drew them from nothing, which was the flash, and nothing could be animated into its new place.
+ *
+ * A song in a queue already carries a number made when it was put there, and it keeps it for as
+ * long as it stays. That is the row's name now. Should two entries carry the same one (the same
+ * object queued twice), the later ones are told apart by how many came before, which is stable
+ * for as long as their order is.
+ */
+internal object QueueRows {
+    fun of(songs: List<MediaMetadata>): List<MediaMetadata> {
+        val met = HashMap<Double, Int>()
+        return songs.map { song ->
+            val before = met[song.composeUidWorkaround] ?: 0
+            met[song.composeUidWorkaround] = before + 1
+            if (before == 0) song else song.copy(composeUidWorkaround = song.composeUidWorkaround + before)
+        }
+    }
+
+    /**
+     * A row's key: which song, and which of its places in the queue. Nothing else of the song is
+     * in it, so a row is still itself when the song is liked or its details arrive.
+     */
+    fun key(song: MediaMetadata): Int = 31 * song.id.hashCode() + song.composeUidWorkaround.hashCode()
+
+    /** Whether [shown] is what the list [has] already: the same rows in the same order. */
+    fun same(shown: List<MediaMetadata>, has: List<MediaMetadata>): Boolean =
+        shown.size == has.size && shown.indices.all { shown[it] == has[it] }
+
+    /**
+     * Where the song of [row], a row of the list as [of] made it, stands now in [songs], the list
+     * as it is at the moment of a tap (the player's, or before play the saved queue's): its place in
+     * [songs], an entry with no song taking a place of its own, or null once it has gone. Found by
+     * the row's own name, as [key] has it, never by the place it was drawn at: a song put in, moved
+     * or taken out since the list was drawn leaves another song at that place, and a tap played that
+     * one (his bug of 12 Dec 2026: an automatic pick tapped, another song in its row). The nearest
+     * to [shownAt] should one name ever stand twice.
+     */
+    fun placeOf(row: MediaMetadata, songs: List<MediaMetadata?>, shownAt: Int): Int? {
+        // Named as [of] names them: a song queued twice as the same entry is told apart by how
+        // many came before it.
+        val met = HashMap<Double, Int>()
+        var found: Int? = null
+        songs.forEachIndexed { at, song ->
+            if (song == null) return@forEachIndexed
+            val before = met[song.composeUidWorkaround] ?: 0
+            met[song.composeUidWorkaround] = before + 1
+            val uid = if (before == 0) song.composeUidWorkaround else song.composeUidWorkaround + before
+            if (song.id != row.id || uid != row.composeUidWorkaround) return@forEachIndexed
+            if (found.let { it == null || abs(at - shownAt) < abs(it - shownAt) }) found = at
+        }
+        return found
+    }
+
+    /**
+     * The songs the queue's list shows: [kept], the sheet's own copy, where a drag moves a row and a
+     * swipe takes one out before the player has, once it has been filled from the player's list
+     * that is current ([caughtUp]); until then [player], the player's songs as rows, worked out in
+     * the same frame as the song playing and the fold. A [preview] of a queue the player does not
+     * hold is the sheet's own copy whatever the player's list is.
+     */
+    fun onShow(kept: List<MediaMetadata>, player: List<MediaMetadata>, caughtUp: Boolean, preview: Boolean): List<MediaMetadata> =
+        if (preview || caughtUp) kept else player
+}

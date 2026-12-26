@@ -1,0 +1,132 @@
+#include <jni.h>
+#include <cstdint>
+#include "spatial_audio_dsp.h"
+
+using music_spatial::SpatialAudioDspEngine;
+
+static inline SpatialAudioDspEngine* toEngine(jlong handle) {
+    return reinterpret_cast<SpatialAudioDspEngine*>(handle);
+}
+
+extern "C" {
+
+JNIEXPORT jlong JNICALL
+Java_com_offline_musicplayer_core_audio_spatial_NativeSpatialAudioDsp_nativeCreate(
+    JNIEnv*,
+    jobject
+) {
+    auto* engine = new SpatialAudioDspEngine();
+    return reinterpret_cast<jlong>(engine);
+}
+
+JNIEXPORT void JNICALL
+Java_com_offline_musicplayer_core_audio_spatial_NativeSpatialAudioDsp_nativeDestroy(
+    JNIEnv*,
+    jobject,
+    jlong handle
+) {
+    auto* engine = toEngine(handle);
+    delete engine;
+}
+
+JNIEXPORT void JNICALL
+Java_com_offline_musicplayer_core_audio_spatial_NativeSpatialAudioDsp_nativeConfigure(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jint sampleRateHz
+) {
+    auto* engine = toEngine(handle);
+    if (engine) {
+        engine->configure(static_cast<int>(sampleRateHz));
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_offline_musicplayer_core_audio_spatial_NativeSpatialAudioDsp_nativeReset(
+    JNIEnv*,
+    jobject,
+    jlong handle
+) {
+    auto* engine = toEngine(handle);
+    if (engine) {
+        engine->resetState();
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_offline_musicplayer_core_audio_spatial_NativeSpatialAudioDsp_nativeSetParameters(
+    JNIEnv*,
+    jobject,
+    jlong handle,
+    jboolean enabled,
+    jfloat spatialIntensity,
+    jfloat stereoWidth,
+    jfloat surroundDepth,
+    jfloat bassEnhancement,
+    jfloat crossfeed,
+    jfloat azimuthDegrees,
+    jint routeProfile
+) {
+    auto* engine = toEngine(handle);
+    if (engine) {
+        engine->setParameters(
+            enabled == JNI_TRUE,
+            static_cast<float>(spatialIntensity),
+            static_cast<float>(stereoWidth),
+            static_cast<float>(surroundDepth),
+            static_cast<float>(bassEnhancement),
+            static_cast<float>(crossfeed),
+            static_cast<float>(azimuthDegrees),
+            static_cast<int>(routeProfile)
+        );
+    }
+}
+
+JNIEXPORT void JNICALL
+Java_com_offline_musicplayer_core_audio_spatial_NativeSpatialAudioDsp_nativeProcessFloat(
+    JNIEnv* env,
+    jobject,
+    jlong handle,
+    jobject inputBuffer,
+    jint inputOffsetBytes,
+    jobject outputBuffer,
+    jint frameCount,
+    jint inputChannels
+) {
+    auto* engine = toEngine(handle);
+    if (!engine || !inputBuffer || !outputBuffer || frameCount <= 0) return;
+
+    auto* rawIn = static_cast<const uint8_t*>(env->GetDirectBufferAddress(inputBuffer));
+    auto* rawOut = static_cast<uint8_t*>(env->GetDirectBufferAddress(outputBuffer));
+    if (!rawIn || !rawOut) return;
+
+    const auto* inF = reinterpret_cast<const float*>(rawIn + inputOffsetBytes);
+    auto* outF = reinterpret_cast<float*>(rawOut);
+    engine->processFloat(inF, outF, static_cast<int>(frameCount), static_cast<int>(inputChannels));
+}
+
+JNIEXPORT void JNICALL
+Java_com_offline_musicplayer_core_audio_spatial_NativeSpatialAudioDsp_nativeProcessPcm16(
+    JNIEnv* env,
+    jobject,
+    jlong handle,
+    jobject inputBuffer,
+    jint inputOffsetBytes,
+    jobject outputBuffer,
+    jint frameCount,
+    jint inputChannels
+) {
+    auto* engine = toEngine(handle);
+    if (!engine || !inputBuffer || !outputBuffer || frameCount <= 0) return;
+
+    auto* rawIn = static_cast<const uint8_t*>(env->GetDirectBufferAddress(inputBuffer));
+    auto* rawOut = static_cast<uint8_t*>(env->GetDirectBufferAddress(outputBuffer));
+    if (!rawIn || !rawOut) return;
+
+    const auto* inS = reinterpret_cast<const int16_t*>(rawIn + inputOffsetBytes);
+    auto* outS = reinterpret_cast<int16_t*>(rawOut);
+    engine->processPcm16(inS, outS, static_cast<int>(frameCount), static_cast<int>(inputChannels));
+}
+
+} // extern "C"

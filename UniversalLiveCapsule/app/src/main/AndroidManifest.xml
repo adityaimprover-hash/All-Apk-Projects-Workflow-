@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Required on Android 13+ to post Live Update / status notifications -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Required on Android 16 (API 36+) to promote Live Updates into native Realme UI 7 / ColorOS 16 Live Alerts -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+
+    <!-- Required for the Floating Capsule Overlay fallback (Android 10-15 or when native promotion is off) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Foreground service permissions for stable overlay lifecycle on Android 14-16 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Query installed applications dynamically so the app works universally without hardcoded package lists -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
+    <application
+        android:name=".UniversalLiveCapsuleApp"
+        android:allowBackup="true"
+        android:icon="@drawable/ic_capsule_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@drawable/ic_capsule_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.UniversalLiveCapsule">
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.UniversalLiveCapsule">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Universal NotificationListenerService capturing notifications from all installed apps -->
+        <service
+            android:name=".service.UniversalNotificationListenerService"
+            android:exported="true"
+            android:label="@string/notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting|ongoing|silent" />
+        </service>
+
+        <!-- Legitimate Floating Capsule Overlay Service (zero root, zero accessibility abuse) -->
+        <service
+            android:name=".service.FloatingCapsuleOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Displays real-time live activity and download capsule overlay requested by the user" />
+        </service>
+
+        <!-- Receives user dismiss events from Android 16 Promoted Live Updates so dismissed items are not reposted -->
+        <receiver
+            android:name=".realme.LiveUpdateDismissReceiver"
+            android:exported="false" />
+
+    </application>
+</manifest>

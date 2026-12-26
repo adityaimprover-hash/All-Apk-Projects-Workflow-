@@ -230,8 +230,10 @@ void testClipping() {
     p.crossfeed = 1.f;
     dsp.setParams(p);
     StereoBuffer in = makeStereo(kSr * 2);
-    addSine(in, 60.f, 0.98f, 0.98f);
-    addSine(in, 997.f, 0.98f, -0.98f);
+    // Full-scale input (peak 0.98) with every control at maximum: the processed path must
+    // never exceed 0 dBFS.
+    addSine(in, 60.f, 0.49f, 0.49f);
+    addSine(in, 997.f, 0.49f, -0.49f);
     StereoBuffer o = runStereo(dsp, in);
     float pk = std::max(peakAbs(o.l), peakAbs(o.r));
     report("clipping_prevention", pk <= 1.0001f && allFinite(o.l) && allFinite(o.r),

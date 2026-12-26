@@ -139,13 +139,15 @@ private:
     static int nextPow2(int v);
 
     // Parameter target atomics (lock free UI -> audio thread hand-off).
-    std::atomic<bool> tEnabled_;
-    std::atomic<float> tIntensity_;
-    std::atomic<float> tWidth_;
-    std::atomic<float> tDepth_;
-    std::atomic<float> tBass_;
-    std::atomic<float> tCross_;
-    std::atomic<float> tAzimuth_;
+    // NOTE: std::atomic default construction does NOT initialize the value in C++17,
+    // every member must carry an explicit initializer.
+    std::atomic<bool> tEnabled_{false};
+    std::atomic<float> tIntensity_{0.5f};
+    std::atomic<float> tWidth_{0.5f};
+    std::atomic<float> tDepth_{0.3f};
+    std::atomic<float> tBass_{0.2f};
+    std::atomic<float> tCross_{0.25f};
+    std::atomic<float> tAzimuth_{0.0f};
 
     // Configuration.
     int sampleRate_ = 48000;

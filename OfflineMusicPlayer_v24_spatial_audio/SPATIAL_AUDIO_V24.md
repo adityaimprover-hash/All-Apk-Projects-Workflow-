@@ -145,11 +145,16 @@ Compiles `spatial_dsp.cpp` (the same source the NDK compiles) with the host C++ 
 | hrtf_ild_azimuth | azimuth +90: L 0.135 / R 0.262; azimuth −90: L 0.304 / R 0.098 |
 | mono_source_safe | mono input → stereo output, mean\|L−R\| 0.0495, peak 0.422 |
 | mono_bypass_exact | disabled engine leaves mono samples bit-exact |
-| parameter_smoothing | max sample step during a full parameter jump 0.0789 (no click) |
+| parameter_smoothing | max sample step during a full parameter jump 0.0535 (no click) |
 | enable_disable_live | enable → active, disable → ramps out and bypasses, re-enable → active |
 | reset_clears_state | output after reset on silence peak 0.00000000 |
 | sample_rates_no_resample | 44.1 / 48 / 96 / 192 kHz all OK, engine runs at the source rate |
-| throughput_48k_stereo | ≈ 0.04 µs/frame on the host CPU (hundreds of times faster than real time) |
+| throughput_48k_stereo | ≈ 0.01–0.03 µs/frame on the host CPU (700×–1500× faster than real time) |
+
+The same self-test was also run under AddressSanitizer + UndefinedBehaviorSanitizer
+(`-fsanitize=address,undefined`, 15/15 PASS, no reports) — this is what caught an uninitialised
+`std::atomic<bool>` target that made the first CI run fail `mono_bypass_exact`; the atomics now
+carry explicit initializers.
 
 ### 5.2 JNI bridge check (host JVM)
 

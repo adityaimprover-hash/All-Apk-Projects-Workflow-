@@ -249,3 +249,9 @@ fixed for V24 to build (none of them touches playback behaviour):
    `PlaybackException`, which calls `android.os.SystemClock.elapsedRealtime()` and throws
    "not mocked" in JVM unit tests. `testOptions { unitTests.isReturnDefaultValues = true }` was
    added so the unit test task can run.
+4. `core/audio/src/main/cpp/CMakeLists.txt` and `core/metadata/src/main/cpp/CMakeLists.txt` —
+   linking the arm64 FFmpeg static archives failed with
+   `relocation R_AARCH64_ADR_PREL_PG_HI21 cannot be used against symbol 'ff_tx_tab_32_float';
+   recompile with -fPIC`. Fixed the same way the repo's own v34 build did it: `-Wl,-Bsymbolic`
+   on both JNI libraries, and `libswresample.a` added to the `music_metadata` link group
+   (needed for the Opus decoder symbols referenced by libavcodec).

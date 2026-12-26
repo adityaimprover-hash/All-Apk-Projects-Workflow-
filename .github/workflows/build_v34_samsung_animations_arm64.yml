@@ -1,4 +1,5 @@
 name: Build v34 Samsung Animations APK (arm64)
+# retry 1: trigger rebuild after transient plugin resolution failure
 
 on:
   push:

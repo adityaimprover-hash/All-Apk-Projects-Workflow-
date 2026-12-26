@@ -277,8 +277,9 @@ private fun NativeLibrariesCard(libraries: List<NativeLibraryStatus>) {
                         negativeText = "Not Loaded"
                     )
                 }
-                if (!lib.errorDetail.isNullOrBlank()) {
-                    ErrorDetailBox(title = "Library Load Error", detail = lib.errorDetail)
+                val libraryError = lib.errorDetail
+                if (!libraryError.isNullOrBlank()) {
+                    ErrorDetailBox(title = "Library Load Error", detail = libraryError)
                 }
             }
         }
@@ -321,8 +322,9 @@ private fun SoundFontStatusCard(
                 if (soundFont.nativeLoaded) "Loaded (${soundFont.presetCount} presets)" else "Not Loaded"
             )
 
-            if (!soundFont.errorDetail.isNullOrBlank()) {
-                ErrorDetailBox(title = "SoundFont Error", detail = soundFont.errorDetail)
+            val soundFontError = soundFont.errorDetail
+            if (!soundFontError.isNullOrBlank()) {
+                ErrorDetailBox(title = "SoundFont Error", detail = soundFontError)
             }
         }
     }
@@ -457,10 +459,11 @@ private fun FormatDiagnosticCard(
                 )
             }
 
-            if (!entry.errorDetail.isNullOrBlank()) {
+            val entryError = entry.errorDetail
+            if (!entryError.isNullOrBlank()) {
                 ErrorDetailBox(
                     title = if (entry.testStatus == DiagnosticTestStatus.FAILED) "Decoding / Init Error" else "Test Note",
-                    detail = entry.errorDetail,
+                    detail = entryError,
                     isError = entry.testStatus == DiagnosticTestStatus.FAILED
                 )
             }

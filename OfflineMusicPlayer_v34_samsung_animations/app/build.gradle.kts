@@ -53,6 +53,8 @@ android {
         }
         jniLibs {
             useLegacyPackaging = false
+            // core:audio and core:metadata both package the same NDK libc++_shared.so
+            pickFirsts += "**/libc++_shared.so"
         }
     }
 }

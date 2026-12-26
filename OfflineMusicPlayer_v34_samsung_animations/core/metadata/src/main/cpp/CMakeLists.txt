@@ -18,7 +18,7 @@ add_library(music_metadata SHARED
 )
 
 # Android 15 & Android 16 16 KB ELF page-size alignment compliance
-target_link_options(music_metadata PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(music_metadata PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-Bsymbolic")
 
 find_library(log-lib log)
 

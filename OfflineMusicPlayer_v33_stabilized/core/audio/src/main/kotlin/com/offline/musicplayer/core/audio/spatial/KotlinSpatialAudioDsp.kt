@@ -1,0 +1,1006 @@
+package com.offline.musicplayer.core.audio.spatial
+
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tanh
+
+class KotlinSpatialAudioDsp {
+
+    private class Biquad {
+        var b0 = 1f; var b1 = 0f; var b2 = 0f
+        var a1 = 0f; var a2 = 0f
+        var z1 = 0f; var z2 = 0f
+
+        fun reset() { z1 = 0f; z2 = 0f }
+        fun setBypass() { b0 = 1f; b1 = 0f; b2 = 0f; a1 = 0f; a2 = 0f }
+
+        fun process(x: Float): Float {
+            val y = b0 * x + z1
+            z1 = sanitize(b1 * x - a1 * y + z2)
+            z2 = sanitize(b2 * x - a2 * y)
+            return y
+        }
+
+        fun setLowShelf(sampleRate: Float, freqHz: Float, gainDb: Float, q: Float = 0.72f) {
+            if (abs(gainDb) < 0.01f) { setBypass(); return }
+            val sr = max(sampleRate, 8000f)
+            val fc = freqHz.coerceIn(20f, sr * 0.45f)
+            val a = 10.0.pow(gainDb / 40.0).toFloat()
+            val w0 = (2.0 * PI * fc / sr).toFloat()
+            val cosW0 = cos(w0); val sinW0 = sin(w0)
+            val alpha = sinW0 / (2f * max(q, 0.25f))
+            val twoSqrtAAlpha = 2f * sqrt(a) * alpha
+            val a0 = (a + 1f) + (a - 1f) * cosW0 + twoSqrtAAlpha
+            b0 = (a * ((a + 1f) - (a - 1f) * cosW0 + twoSqrtAAlpha)) / a0
+            b1 = (2f * a * ((a - 1f) - (a + 1f) * cosW0)) / a0
+            b2 = (a * ((a + 1f) - (a - 1f) * cosW0 - twoSqrtAAlpha)) / a0
+            a1 = (-2f * ((a - 1f) + (a + 1f) * cosW0)) / a0
+            a2 = ((a + 1f) + (a - 1f) * cosW0 - twoSqrtAAlpha) / a0
+        }
+
+        fun setHighShelf(sampleRate: Float, freqHz: Float, gainDb: Float, q: Float = 0.7071f) {
+            if (abs(gainDb) < 0.01f) { setBypass(); return }
+            val sr = max(sampleRate, 8000f)
+            val fc = freqHz.coerceIn(800f, sr * 0.45f)
+            val a = 10.0.pow(gainDb / 40.0).toFloat()
+            val w0 = (2.0 * PI * fc / sr).toFloat()
+            val cosW0 = cos(w0); val sinW0 = sin(w0)
+            val alpha = sinW0 / (2f * max(q, 0.25f))
+            val twoSqrtAAlpha = 2f * sqrt(a) * alpha
+            val a0 = (a + 1f) - (a - 1f) * cosW0 + twoSqrtAAlpha
+            b0 = (a * ((a + 1f) + (a - 1f) * cosW0 + twoSqrtAAlpha)) / a0
+            b1 = (-2f * a * ((a - 1f) + (a + 1f) * cosW0)) / a0
+            b2 = (a * ((a + 1f) + (a - 1f) * cosW0 - twoSqrtAAlpha)) / a0
+            a1 = (2f * ((a - 1f) - (a + 1f) * cosW0)) / a0
+            a2 = ((a + 1f) - (a - 1f) * cosW0 - twoSqrtAAlpha) / a0
+        }
+
+        fun setLowPass(sampleRate: Float, freqHz: Float, q: Float = 0.7071f) {
+            val sr = max(sampleRate, 8000f)
+            val fc = freqHz.coerceIn(20f, sr * 0.45f)
+            val w0 = (2.0 * PI * fc / sr).toFloat()
+            val cosW0 = cos(w0); val sinW0 = sin(w0)
+            val alpha = sinW0 / (2f * max(q, 0.25f))
+            val a0 = 1f + alpha
+            b0 = ((1f - cosW0) * 0.5f) / a0
+            b1 = (1f - cosW0) / a0
+            b2 = ((1f - cosW0) * 0.5f) / a0
+            a1 = (-2f * cosW0) / a0
+            a2 = (1f - alpha) / a0
+        }
+
+        fun setHighPass(sampleRate: Float, freqHz: Float, q: Float = 0.7071f) {
+            val sr = max(sampleRate, 8000f)
+            val fc = freqHz.coerceIn(10f, sr * 0.45f)
+            val w0 = (2.0 * PI * fc / sr).toFloat()
+            val cosW0 = cos(w0); val sinW0 = sin(w0)
+            val alpha = sinW0 / (2f * max(q, 0.25f))
+            val a0 = 1f + alpha
+            b0 = ((1f + cosW0) * 0.5f) / a0
+            b1 = (-(1f + cosW0)) / a0
+            b2 = ((1f + cosW0) * 0.5f) / a0
+            a1 = (-2f * cosW0) / a0
+            a2 = (1f - alpha) / a0
+        }
+
+        fun setPeaking(sampleRate: Float, freqHz: Float, gainDb: Float, q: Float = 1.2f) {
+            if (abs(gainDb) < 0.01f) { setBypass(); return }
+            val sr = max(sampleRate, 8000f)
+            val fc = freqHz.coerceIn(40f, sr * 0.45f)
+            val a = 10.0.pow(gainDb / 40.0).toFloat()
+            val w0 = (2.0 * PI * fc / sr).toFloat()
+            val cosW0 = cos(w0); val sinW0 = sin(w0)
+            val alpha = sinW0 / (2f * max(q, 0.25f))
+            val a0 = 1f + alpha / a
+            b0 = (1f + alpha * a) / a0
+            b1 = (-2f * cosW0) / a0
+            b2 = (1f - alpha * a) / a0
+            a1 = (-2f * cosW0) / a0
+            a2 = (1f - alpha / a) / a0
+        }
+
+        fun setAllpass(sampleRate: Float, freqHz: Float, q: Float = 0.7071f) {
+            val sr = max(sampleRate, 8000f)
+            val fc = freqHz.coerceIn(60f, sr * 0.45f)
+            val w0 = (2.0 * PI * fc / sr).toFloat()
+            val cosW0 = cos(w0); val sinW0 = sin(w0)
+            val alpha = sinW0 / (2f * max(q, 0.25f))
+            val a0 = 1f + alpha
+            b0 = (1f - alpha) / a0
+            b1 = (-2f * cosW0) / a0
+            b2 = (1f + alpha) / a0
+            a1 = (-2f * cosW0) / a0
+            a2 = (1f - alpha) / a0
+        }
+    }
+
+    private class OnePoleLP {
+        var alpha = 0.2f; var state = 0f
+        fun setCutoff(sampleRate: Float, cutoffHz: Float) {
+            val sr = max(sampleRate, 8000f)
+            val fc = cutoffHz.coerceIn(20f, sr * 0.45f)
+            alpha = 1f - exp((-2.0 * PI * fc / sr).toFloat())
+        }
+        fun reset() { state = 0f }
+        fun process(x: Float): Float { state = sanitize(state + alpha * (x - state)); return state }
+    }
+
+    private class OnePoleHP {
+        val lp = OnePoleLP()
+        fun setCutoff(sampleRate: Float, cutoffHz: Float) = lp.setCutoff(sampleRate, cutoffHz)
+        fun reset() = lp.reset()
+        fun process(x: Float): Float = x - lp.process(x)
+    }
+
+    private class DelayLine {
+        var buf = FloatArray(64); var mask = 63; var writeIdx = 0
+        fun init(maxSamples: Int) {
+            var size = 64
+            while (size < maxSamples + 8) size = size shl 1
+            buf = FloatArray(size); mask = size - 1; writeIdx = 0
+        }
+        fun reset() { buf.fill(0f); writeIdx = 0 }
+        fun push(x: Float) { buf[writeIdx] = x; writeIdx = (writeIdx + 1) and mask }
+        fun readLinear(delaySamples: Float): Float {
+            val d = delaySamples.coerceIn(0f, (mask - 2).toFloat())
+            val dInt = d.toInt(); val frac = d - dInt
+            val i0 = (writeIdx - 1 - dInt) and mask; val i1 = (i0 - 1) and mask
+            return buf[i0] + frac * (buf[i1] - buf[i0])
+        }
+    }
+
+    private class FirConvolver {
+        val coeffs = FloatArray(MAX_HRIR_TAPS); val history = FloatArray(MAX_HRIR_TAPS)
+        var tapCount = 0; var writeIdx = 0
+        fun reset() { history.fill(0f); writeIdx = 0 }
+        fun setImpulse(ir: FloatArray?) {
+            if (ir == null || ir.isEmpty()) { tapCount = 0; reset(); return }
+            setImpulseCount(ir, ir.size)
+        }
+        fun setImpulseCount(ir: FloatArray, count: Int) {
+            tapCount = count.coerceIn(0, min(ir.size, MAX_HRIR_TAPS))
+            for (i in 0 until tapCount) coeffs[i] = sanitize(ir[i])
+            reset()
+        }
+        fun process(x: Float): Float {
+            if (tapCount <= 0) return x
+            history[writeIdx] = x
+            var acc = 0f; var idx = writeIdx
+            for (i in 0 until tapCount) {
+                acc += coeffs[i] * history[idx]
+                idx = if (idx == 0) tapCount - 1 else idx - 1
+            }
+            writeIdx = if (writeIdx + 1 >= tapCount) 0 else writeIdx + 1
+            return sanitize(acc)
+        }
+    }
+
+    private class HrirCoeffSlot {
+        val ipsi = FloatArray(MAX_HRIR_TAPS)
+        val contra = FloatArray(MAX_HRIR_TAPS)
+        var tapCount = 0
+        var valid = false
+
+        fun setStereoPair(ipsiIr: FloatArray?, contraIr: FloatArray?) {
+            if (ipsiIr != null && contraIr != null && ipsiIr.isNotEmpty() && contraIr.isNotEmpty()) {
+                tapCount = min(min(ipsiIr.size, contraIr.size), MAX_HRIR_TAPS)
+                for (i in 0 until tapCount) {
+                    ipsi[i] = sanitize(ipsiIr[i])
+                    contra[i] = sanitize(contraIr[i])
+                }
+                valid = true
+            } else {
+                tapCount = 0
+                valid = false
+            }
+        }
+    }
+
+    private class MeasuredHrirState {
+        val ll = FirConvolver(); val lr = FirConvolver()
+        val rl = FirConvolver(); val rr = FirConvolver()
+        var valid = false
+
+        fun reset() { ll.reset(); lr.reset(); rl.reset(); rr.reset() }
+
+        fun applySlot(slot: HrirCoeffSlot) {
+            if (slot.valid && slot.tapCount > 0) {
+                ll.setImpulseCount(slot.ipsi, slot.tapCount); rr.setImpulseCount(slot.ipsi, slot.tapCount)
+                rl.setImpulseCount(slot.contra, slot.tapCount); lr.setImpulseCount(slot.contra, slot.tapCount)
+                valid = true
+            } else {
+                ll.setImpulse(null); lr.setImpulse(null)
+                rl.setImpulse(null); rr.setImpulse(null)
+                valid = false
+            }
+        }
+    }
+
+    private var sampleRate = 48000f
+    private var smoothCoeff = 0.001f
+    private var limAttack = 0.04f; private var limRelease = 0.00025f; private var limEnv = 1f
+    private var loudEnvCoeff = 0.0002f; private var loudGainCoeff = 0.0003f
+    private var dryPowerEnv = 1e-4f; private var wetPowerEnv = 1e-4f; private var loudnessMatchGain = 1f
+
+    @Volatile private var targetEnabled = false
+    @Volatile private var targetMode = MODE_WIDE_STEREO
+    @Volatile private var targetIntensity = SpatialAudioConfig.DEFAULT_SPATIAL_INTENSITY
+    @Volatile private var targetBass = SpatialAudioConfig.DEFAULT_BASS_ENHANCEMENT
+    @Volatile private var targetRouteProfile = ROUTE_UNKNOWN_SYSTEM
+
+    private var activeMode = MODE_WIDE_STEREO; private var prevMode = MODE_WIDE_STEREO; private var modeBlend = 1f
+    private var curWet = 0f; private var curIntensity = SpatialAudioConfig.DEFAULT_SPATIAL_INTENSITY; private var curBass = SpatialAudioConfig.DEFAULT_BASS_ENHANCEMENT
+    private var lastBassDb = -999f; private var lastRouteProfile = -1; private var lastModeForBass = -1
+
+    private val dcHpL = Biquad(); private val dcHpR = Biquad()
+    private val bassShelfL = Biquad(); private val bassShelfR = Biquad()
+    private val bassMudDipL = Biquad(); private val bassMudDipR = Biquad()
+
+    private val wsLowL = OnePoleLP(); private val wsLowR = OnePoleLP()
+    private val wsVocalLp = OnePoleLP(); private val wsVocalHp = OnePoleHP()
+    private val wsApA1 = Biquad(); private val wsApA2 = Biquad()
+    private val wsApB1 = Biquad(); private val wsApB2 = Biquad()
+    private val wsSideAir = Biquad(); private val wsSidePres = Biquad()
+    private val wsMicroL = DelayLine(); private val wsMicroR = DelayLine()
+    private var wsMicroSamples = 23f; private var wsEnvAlpha = 0.001f
+    private var wsMidEnv = 0f; private var wsSideEnv = 0f
+
+    @Volatile var hasMeasuredHrir: Boolean = false
+        private set
+    private val s3dHrirWriterLock = Any()
+    private val s3dHrirSlots = arrayOf(HrirCoeffSlot(), HrirCoeffSlot(), HrirCoeffSlot())
+    private var s3dHrirReadIdx = 0
+    private var s3dHrirWriteIdx = 1
+    private val s3dHrirMiddleAndDirty = AtomicInteger(2)
+    private val s3dRtHrir = MeasuredHrirState()
+    private val s3dLowLpL = Biquad(); private val s3dLowLpR = Biquad()
+    private val s3dVocalHp = Biquad(); private val s3dVocalLp = Biquad()
+    private val s3dVocalSideHp = Biquad(); private val s3dVocalSideLp = Biquad()
+    private val s3dVocalPres = Biquad(); private val s3dSpkVocalFocus = Biquad()
+    private var s3dCohAtk = 0.001f; private var s3dCohRel = 0.0003f
+    private var s3dPanAtk = 0.002f; private var s3dPanRel = 0.0006f
+    private var s3dMidEnv = 0f; private var s3dSideEnv = 0f; private var s3dCohEnv = 0.5f
+    private var s3dEnvL = 0f; private var s3dEnvR = 0f
+
+    private val s3dSideApL1 = Biquad(); private val s3dSideApL2 = Biquad()
+    private val s3dSideApR1 = Biquad(); private val s3dSideApR2 = Biquad()
+    private val s3dRearApL1 = Biquad(); private val s3dRearApL2 = Biquad()
+    private val s3dRearApR1 = Biquad(); private val s3dRearApR2 = Biquad()
+    private val s3dSpkApL1 = Biquad(); private val s3dSpkApL2 = Biquad()
+    private val s3dSpkApR1 = Biquad(); private val s3dSpkApR2 = Biquad()
+    private val s3dSpkSideBand = Biquad(); private val s3dSpkSideAir = Biquad()
+    private val s3dSpkDepthL = DelayLine(); private val s3dSpkDepthR = DelayLine()
+    private val s3dSpkDepthDampL = OnePoleLP(); private val s3dSpkDepthDampR = OnePoleLP()
+    private val s3dSpkDepthTaps = FloatArray(4)
+
+    private val s3dItdFrontL = DelayLine(); private val s3dItdFrontR = DelayLine()
+    private val s3dItdSideL = DelayLine(); private val s3dItdSideR = DelayLine()
+    private val s3dItdRearL = DelayLine(); private val s3dItdRearR = DelayLine()
+    private val s3dSpkMicroL = DelayLine(); private val s3dSpkMicroR = DelayLine()
+    private var s3dItdFrontSamples = 13.9f; private var s3dItdSideSamples = 31.7f; private var s3dItdRearSamples = 25.9f
+    private var s3dSpkMicroBuiltIn = 7.7f; private var s3dSpkMicroBt = 11.5f
+
+    private val s3dFrontShL = Biquad(); private val s3dFrontShR = Biquad()
+    private val s3dSideShL = Biquad(); private val s3dSideShR = Biquad()
+    private val s3dRearShL = Biquad(); private val s3dRearShR = Biquad()
+    private val s3dFrontPeakL = Biquad(); private val s3dFrontPeakR = Biquad()
+    private val s3dFrontNotchL = Biquad(); private val s3dFrontNotchR = Biquad()
+    private val s3dSidePeakL = Biquad(); private val s3dSidePeakR = Biquad()
+    private val s3dSideDipL = Biquad(); private val s3dSideDipR = Biquad()
+    private val s3dRearShelfL = Biquad(); private val s3dRearShelfR = Biquad()
+    private val s3dRearDipL = Biquad(); private val s3dRearDipR = Biquad()
+    private val s3dRearBodyL = Biquad(); private val s3dRearBodyR = Biquad()
+
+    private val s3dRearSepL = DelayLine(); private val s3dRearSepR = DelayLine()
+    private var s3dRearSepLSamples = 297.6f; private var s3dRearSepRSamples = 388.8f
+    private val s3dRearAirLpL = OnePoleLP(); private val s3dRearAirLpR = OnePoleLP()
+
+    private val s3dErDelayL = DelayLine(); private val s3dErDelayR = DelayLine()
+    private val s3dErDampL = OnePoleLP(); private val s3dErDampR = OnePoleLP()
+    private val s3dErTaps = FloatArray(4)
+
+    private val immVocalLp = OnePoleLP(); private val immVocalHp = OnePoleHP()
+    private val immCfDelayL = DelayLine(); private val immCfDelayR = DelayLine()
+    private val immCfLpL = OnePoleLP(); private val immCfLpR = OnePoleLP()
+    private var immCfDelaySamples = 13.4f
+    private val immErDelayL = DelayLine(); private val immErDelayR = DelayLine()
+    private val immErDampL = OnePoleLP(); private val immErDampR = OnePoleLP()
+    private val immErBaseTaps = FloatArray(8)
+    private val immPreL = DelayLine(); private val immPreR = DelayLine()
+    private var immPreSamples = 528f
+    private val immFdnLines = Array(4) { DelayLine() }
+    private val immFdnDamp = Array(4) { OnePoleLP() }
+    private val immFdnHp = Array(4) { OnePoleHP() }
+    private val immFdnTaps = FloatArray(4)
+    private val immApL = Biquad(); private val immApR = Biquad()
+
+    private val cinDlgLp = OnePoleLP(); private val cinDlgHp = OnePoleHP()
+    private val cinDlgPres = Biquad(); private val cinDlgBody = Biquad()
+    private val cinCfLpL = OnePoleLP(); private val cinCfLpR = OnePoleLP()
+    private val cinCfDelayL = DelayLine(); private val cinCfDelayR = DelayLine()
+    private var cinCfDelaySamples = 13.4f
+    private val cinErDelayL = DelayLine(); private val cinErDelayR = DelayLine()
+    private val cinErDampL = OnePoleLP(); private val cinErDampR = OnePoleLP()
+    private val cinErBaseTaps = FloatArray(8)
+    private val cinPreL = DelayLine(); private val cinPreR = DelayLine()
+    private var cinPreSamples = 864f
+    private val cinFdnLines = Array(4) { DelayLine() }
+    private val cinFdnDamp = Array(4) { OnePoleLP() }
+    private val cinFdnMudHp = Array(4) { OnePoleHP() }
+    private val cinFdnBaseTaps = FloatArray(4)
+    private val cinWarmL = Biquad(); private val cinWarmR = Biquad()
+
+    private val dsVocalLp = OnePoleLP(); private val dsVocalHp = OnePoleHP()
+    private val dsLowL = OnePoleLP(); private val dsLowR = OnePoleLP()
+    private val dsApA = Biquad(); private val dsApB = Biquad()
+    private val dsAirL = Biquad(); private val dsAirR = Biquad()
+    private val dsErDelayL = DelayLine(); private val dsErDelayR = DelayLine()
+    private val dsErDampL = OnePoleLP(); private val dsErDampR = OnePoleLP()
+    private val dsErTaps = FloatArray(8)
+    private val dsPreL = DelayLine(); private val dsPreR = DelayLine()
+    private var dsPreSamples = 1344f
+    private val dsFdnLines = Array(4) { DelayLine() }
+    private val dsFdnDamp = Array(4) { OnePoleLP() }
+    private val dsFdnHp = Array(4) { OnePoleHP() }
+    private val dsFdnTaps = FloatArray(4)
+
+    private val frameOutA = FloatArray(2); private val frameOutB = FloatArray(2)
+    private val chunkIn = FloatArray(PCM_CHUNK_FRAMES * 2); private val chunkOut = FloatArray(PCM_CHUNK_FRAMES * 2)
+
+    init { configure(48000) }
+
+    fun configure(sampleRateHz: Int) {
+        sampleRate = sampleRateHz.coerceIn(8000, 384000).toFloat()
+        smoothCoeff = 1f - exp(-1f / (0.020f * sampleRate))
+        limAttack = 1f - exp(-1f / (0.0005f * sampleRate))
+        limRelease = 1f - exp(-1f / (0.075f * sampleRate))
+        loudEnvCoeff = 1f - exp(-1f / (0.120f * sampleRate))
+        loudGainCoeff = 1f - exp(-1f / (0.080f * sampleRate))
+
+        wsLowL.setCutoff(sampleRate, 165f); wsLowR.setCutoff(sampleRate, 165f)
+        wsVocalLp.setCutoff(sampleRate, 3200f); wsVocalHp.setCutoff(sampleRate, 300f)
+        wsApA1.setAllpass(sampleRate, 520f, 0.7071f); wsApA2.setAllpass(sampleRate, 2350f, 0.7071f)
+        wsApB1.setAllpass(sampleRate, 1180f, 0.7071f); wsApB2.setAllpass(sampleRate, 5100f, 0.7071f)
+        wsSideAir.setHighShelf(sampleRate, 3800f, 3.2f, 0.7071f)
+        wsSidePres.setPeaking(sampleRate, 1800f, 2.2f, 1.1f)
+        val wsMicMax = (sampleRate * 0.004f).toInt() + 8
+        wsMicroL.init(wsMicMax); wsMicroR.init(wsMicMax)
+        wsMicroSamples = sampleRate * 0.00048f
+        wsEnvAlpha = 1f - exp(-1f / (0.025f * sampleRate))
+
+        val cfMax = (sampleRate * 0.003f).toInt() + 8
+        s3dLowLpL.setLowPass(sampleRate, 140f, 0.7071f); s3dLowLpR.setLowPass(sampleRate, 140f, 0.7071f)
+        s3dVocalHp.setHighPass(sampleRate, 220f, 0.7071f); s3dVocalLp.setLowPass(sampleRate, 4800f, 0.7071f)
+        s3dVocalSideHp.setHighPass(sampleRate, 220f, 0.7071f); s3dVocalSideLp.setLowPass(sampleRate, 4800f, 0.7071f)
+        s3dVocalPres.setPeaking(sampleRate, 2600f, 0.65f, 1.35f)
+        s3dSpkVocalFocus.setPeaking(sampleRate, 2200f, 1.35f, 1.25f)
+        s3dCohAtk = 1f - exp(-1f / (0.015f * sampleRate))
+        s3dCohRel = 1f - exp(-1f / (0.060f * sampleRate))
+        s3dPanAtk = 1f - exp(-1f / (0.008f * sampleRate))
+        s3dPanRel = 1f - exp(-1f / (0.035f * sampleRate))
+
+        s3dSideApL1.setAllpass(sampleRate, 410f, 0.7071f); s3dSideApL2.setAllpass(sampleRate, 1390f, 0.7071f)
+        s3dSideApR1.setAllpass(sampleRate, 730f, 0.7071f); s3dSideApR2.setAllpass(sampleRate, 2650f, 0.7071f)
+        s3dRearApL1.setAllpass(sampleRate, 530f, 0.7071f); s3dRearApL2.setAllpass(sampleRate, 1980f, 0.7071f)
+        s3dRearApR1.setAllpass(sampleRate, 890f, 0.7071f); s3dRearApR2.setAllpass(sampleRate, 3120f, 0.7071f)
+
+        s3dSpkApL1.setAllpass(sampleRate, 340f, 0.7071f); s3dSpkApL2.setAllpass(sampleRate, 1280f, 0.7071f)
+        s3dSpkApR1.setAllpass(sampleRate, 640f, 0.7071f); s3dSpkApR2.setAllpass(sampleRate, 2450f, 0.7071f)
+        s3dSpkSideBand.setPeaking(sampleRate, 1600f, 2.8f, 0.85f)
+        s3dSpkSideAir.setHighShelf(sampleRate, 4600f, 2.0f, 0.7071f)
+        val s3dSpkDepthMax = (sampleRate * 0.025f).toInt() + 16
+        s3dSpkDepthL.init(s3dSpkDepthMax); s3dSpkDepthR.init(s3dSpkDepthMax)
+        s3dSpkDepthDampL.setCutoff(sampleRate, 3600f); s3dSpkDepthDampR.setCutoff(sampleRate, 3600f)
+        val s3dSpkMs = floatArrayOf(4.3f, 8.7f, 13.1f, 17.9f)
+        for (i in 0 until 4) s3dSpkDepthTaps[i] = sampleRate * s3dSpkMs[i] * 0.001f
+
+        val s3dItdMax = (sampleRate * 0.003f).toInt() + 16
+        s3dItdFrontL.init(s3dItdMax); s3dItdFrontR.init(s3dItdMax)
+        s3dItdSideL.init(s3dItdMax); s3dItdSideR.init(s3dItdMax)
+        s3dItdRearL.init(s3dItdMax); s3dItdRearR.init(s3dItdMax)
+        s3dSpkMicroL.init(s3dItdMax); s3dSpkMicroR.init(s3dItdMax)
+        s3dItdFrontSamples = sampleRate * 0.00029f
+        s3dItdSideSamples = sampleRate * 0.00066f
+        s3dItdRearSamples = sampleRate * 0.00054f
+        s3dSpkMicroBuiltIn = sampleRate * 0.00016f
+        s3dSpkMicroBt = sampleRate * 0.00024f
+
+        s3dFrontShL.setHighShelf(sampleRate, 1800f, -5.0f, 0.7071f); s3dFrontShR.setHighShelf(sampleRate, 1800f, -5.0f, 0.7071f)
+        s3dSideShL.setHighShelf(sampleRate, 1050f, -10.5f, 0.7071f); s3dSideShR.setHighShelf(sampleRate, 1050f, -10.5f, 0.7071f)
+        s3dRearShL.setHighShelf(sampleRate, 1250f, -8.5f, 0.7071f); s3dRearShR.setHighShelf(sampleRate, 1250f, -8.5f, 0.7071f)
+
+        s3dFrontPeakL.setPeaking(sampleRate, 3400f, 2.2f, 1.5f); s3dFrontPeakR.setPeaking(sampleRate, 3400f, 2.2f, 1.5f)
+        s3dFrontNotchL.setPeaking(sampleRate, 8200f, -2.8f, 2.6f); s3dFrontNotchR.setPeaking(sampleRate, 8200f, -2.8f, 2.6f)
+        s3dSidePeakL.setPeaking(sampleRate, 4600f, 2.6f, 1.6f); s3dSidePeakR.setPeaking(sampleRate, 4600f, 2.6f, 1.6f)
+        s3dSideDipL.setPeaking(sampleRate, 9600f, -2.2f, 2.4f); s3dSideDipR.setPeaking(sampleRate, 9600f, -2.2f, 2.4f)
+        s3dRearShelfL.setHighShelf(sampleRate, 2600f, -5.5f, 0.7071f); s3dRearShelfR.setHighShelf(sampleRate, 2600f, -5.5f, 0.7071f)
+        s3dRearDipL.setPeaking(sampleRate, 5400f, -3.6f, 2.0f); s3dRearDipR.setPeaking(sampleRate, 5400f, -3.6f, 2.0f)
+        s3dRearBodyL.setPeaking(sampleRate, 1150f, 1.8f, 1.3f); s3dRearBodyR.setPeaking(sampleRate, 1150f, 1.8f, 1.3f)
+
+        val s3dRearMax = (sampleRate * 0.015f).toInt() + 16
+        s3dRearSepL.init(s3dRearMax); s3dRearSepR.init(s3dRearMax)
+        s3dRearSepLSamples = sampleRate * 0.0062f; s3dRearSepRSamples = sampleRate * 0.0081f
+        s3dRearAirLpL.setCutoff(sampleRate, 5200f); s3dRearAirLpR.setCutoff(sampleRate, 5200f)
+
+        val s3dErMax = (sampleRate * 0.030f).toInt() + 16
+        s3dErDelayL.init(s3dErMax); s3dErDelayR.init(s3dErMax)
+        s3dErDampL.setCutoff(sampleRate, 4200f); s3dErDampR.setCutoff(sampleRate, 4200f)
+        val s3dErMs = floatArrayOf(7.4f, 11.9f, 16.3f, 21.7f)
+        for (i in 0 until 4) s3dErTaps[i] = sampleRate * s3dErMs[i] * 0.001f
+
+        immVocalLp.setCutoff(sampleRate, 3300f); immVocalHp.setCutoff(sampleRate, 300f)
+        immCfDelayL.init(cfMax); immCfDelayR.init(cfMax)
+        immCfLpL.setCutoff(sampleRate, 700f); immCfLpR.setCutoff(sampleRate, 700f)
+        immCfDelaySamples = sampleRate * 0.00028f
+        val immErMax = (sampleRate * 0.060f).toInt() + 16
+        immErDelayL.init(immErMax); immErDelayR.init(immErMax)
+        immErDampL.setCutoff(sampleRate, 4900f); immErDampR.setCutoff(sampleRate, 4900f)
+        val immErMs = floatArrayOf(7.1f, 11.7f, 16.3f, 21.1f, 26.3f, 31.7f, 36.9f, 42.3f)
+        for (i in 0 until 8) immErBaseTaps[i] = sampleRate * immErMs[i] * 0.001f
+        val immPreMax = (sampleRate * 0.025f).toInt() + 8
+        immPreL.init(immPreMax); immPreR.init(immPreMax)
+        immPreSamples = sampleRate * 0.011f
+        val immFdnMs = floatArrayOf(19.3f, 25.7f, 32.9f, 40.1f)
+        for (k in 0 until 4) {
+            immFdnTaps[k] = sampleRate * immFdnMs[k] * 0.001f
+            immFdnLines[k].init((immFdnTaps[k] * 1.25f).toInt() + 16)
+            immFdnDamp[k].setCutoff(sampleRate, 4400f); immFdnHp[k].setCutoff(sampleRate, 210f)
+        }
+        immApL.setAllpass(sampleRate, 820f, 0.7071f); immApR.setAllpass(sampleRate, 1640f, 0.7071f)
+
+        cinDlgLp.setCutoff(sampleRate, 3600f); cinDlgHp.setCutoff(sampleRate, 260f)
+        cinDlgPres.setPeaking(sampleRate, 2800f, 2.6f, 1.35f); cinDlgBody.setPeaking(sampleRate, 1550f, 1.2f, 1.4f)
+        cinCfLpL.setCutoff(sampleRate, 700f); cinCfLpR.setCutoff(sampleRate, 700f)
+        cinCfDelayL.init(cfMax); cinCfDelayR.init(cfMax); cinCfDelaySamples = sampleRate * 0.00028f
+        val cinErMax = (sampleRate * 0.080f).toInt() + 16
+        cinErDelayL.init(cinErMax); cinErDelayR.init(cinErMax)
+        cinErDampL.setCutoff(sampleRate, 4400f); cinErDampR.setCutoff(sampleRate, 4400f)
+        val cinErMs = floatArrayOf(8.3f, 12.7f, 17.9f, 23.3f, 29.1f, 35.3f, 41.7f, 47.3f)
+        for (i in 0 until 8) cinErBaseTaps[i] = sampleRate * cinErMs[i] * 0.001f
+        val cinFdnMs = floatArrayOf(29.3f, 37.1f, 43.9f, 53.3f)
+        for (i in 0 until 4) {
+            cinFdnBaseTaps[i] = sampleRate * cinFdnMs[i] * 0.001f
+            cinFdnLines[i].init((cinFdnBaseTaps[i] * 1.4f).toInt() + 16)
+            cinFdnDamp[i].setCutoff(sampleRate, 3700f); cinFdnMudHp[i].setCutoff(sampleRate, 185f)
+        }
+        val cinPreMax = (sampleRate * 0.032f).toInt() + 8
+        cinPreL.init(cinPreMax); cinPreR.init(cinPreMax); cinPreSamples = sampleRate * 0.018f
+        cinWarmL.setPeaking(sampleRate, 120f, 2.6f, 0.9f); cinWarmR.setPeaking(sampleRate, 120f, 2.6f, 0.9f)
+
+        dsVocalLp.setCutoff(sampleRate, 3300f); dsVocalHp.setCutoff(sampleRate, 300f)
+        dsLowL.setCutoff(sampleRate, 155f); dsLowR.setCutoff(sampleRate, 155f)
+        dsApA.setAllpass(sampleRate, 680f, 0.7071f); dsApB.setAllpass(sampleRate, 1920f, 0.7071f)
+        dsAirL.setHighShelf(sampleRate, 6200f, 2.0f, 0.7071f); dsAirR.setHighShelf(sampleRate, 6200f, 2.0f, 0.7071f)
+        val dsErMax = (sampleRate * 0.085f).toInt() + 16
+        dsErDelayL.init(dsErMax); dsErDelayR.init(dsErMax)
+        dsErDampL.setCutoff(sampleRate, 5200f); dsErDampR.setCutoff(sampleRate, 5200f)
+        val dsErMs = floatArrayOf(13.7f, 19.9f, 26.3f, 33.1f, 40.7f, 48.3f, 55.9f, 63.1f)
+        for (i in 0 until 8) dsErTaps[i] = sampleRate * dsErMs[i] * 0.001f
+        val dsPreMax = (sampleRate * 0.045f).toInt() + 16
+        dsPreL.init(dsPreMax); dsPreR.init(dsPreMax); dsPreSamples = sampleRate * 0.028f
+        val dsFdnMs = floatArrayOf(41.9f, 53.7f, 67.3f, 79.7f)
+        for (i in 0 until 4) {
+            dsFdnTaps[i] = sampleRate * dsFdnMs[i] * 0.001f
+            dsFdnLines[i].init((dsFdnTaps[i] * 1.25f).toInt() + 16)
+            dsFdnDamp[i].setCutoff(sampleRate, 4200f); dsFdnHp[i].setCutoff(sampleRate, 170f)
+        }
+        resetState()
+    }
+
+    fun resetState() {
+        dcHpL.reset(); dcHpR.reset(); bassShelfL.reset(); bassShelfR.reset(); bassMudDipL.reset(); bassMudDipR.reset()
+        wsLowL.reset(); wsLowR.reset(); wsVocalLp.reset(); wsVocalHp.reset(); wsApA1.reset(); wsApA2.reset()
+        wsApB1.reset(); wsApB2.reset(); wsSideAir.reset(); wsSidePres.reset(); wsMicroL.reset(); wsMicroR.reset()
+        wsMidEnv = 0f; wsSideEnv = 0f
+        syncPendingHrir(); s3dRtHrir.reset()
+        s3dLowLpL.reset(); s3dLowLpR.reset(); s3dVocalHp.reset(); s3dVocalLp.reset()
+        s3dVocalSideHp.reset(); s3dVocalSideLp.reset(); s3dVocalPres.reset(); s3dSpkVocalFocus.reset()
+        s3dMidEnv = 0f; s3dSideEnv = 0f; s3dCohEnv = 0.5f; s3dEnvL = 0f; s3dEnvR = 0f
+        s3dSideApL1.reset(); s3dSideApL2.reset(); s3dSideApR1.reset(); s3dSideApR2.reset()
+        s3dRearApL1.reset(); s3dRearApL2.reset(); s3dRearApR1.reset(); s3dRearApR2.reset()
+        s3dSpkApL1.reset(); s3dSpkApL2.reset(); s3dSpkApR1.reset(); s3dSpkApR2.reset()
+        s3dSpkSideBand.reset(); s3dSpkSideAir.reset(); s3dSpkDepthL.reset(); s3dSpkDepthR.reset()
+        s3dSpkDepthDampL.reset(); s3dSpkDepthDampR.reset()
+        s3dItdFrontL.reset(); s3dItdFrontR.reset(); s3dItdSideL.reset(); s3dItdSideR.reset()
+        s3dItdRearL.reset(); s3dItdRearR.reset(); s3dSpkMicroL.reset(); s3dSpkMicroR.reset()
+        s3dFrontShL.reset(); s3dFrontShR.reset(); s3dSideShL.reset(); s3dSideShR.reset(); s3dRearShL.reset(); s3dRearShR.reset()
+        s3dFrontPeakL.reset(); s3dFrontPeakR.reset(); s3dFrontNotchL.reset(); s3dFrontNotchR.reset()
+        s3dSidePeakL.reset(); s3dSidePeakR.reset(); s3dSideDipL.reset(); s3dSideDipR.reset()
+        s3dRearShelfL.reset(); s3dRearShelfR.reset(); s3dRearDipL.reset(); s3dRearDipR.reset()
+        s3dRearBodyL.reset(); s3dRearBodyR.reset()
+        s3dRearSepL.reset(); s3dRearSepR.reset(); s3dRearAirLpL.reset(); s3dRearAirLpR.reset()
+        s3dErDelayL.reset(); s3dErDelayR.reset(); s3dErDampL.reset(); s3dErDampR.reset()
+        immVocalLp.reset(); immVocalHp.reset(); immCfDelayL.reset(); immCfDelayR.reset()
+        immCfLpL.reset(); immCfLpR.reset(); immErDelayL.reset(); immErDelayR.reset()
+        immErDampL.reset(); immErDampR.reset(); immPreL.reset(); immPreR.reset(); immApL.reset(); immApR.reset()
+        for (k in 0 until 4) { immFdnLines[k].reset(); immFdnDamp[k].reset(); immFdnHp[k].reset() }
+        cinDlgLp.reset(); cinDlgHp.reset(); cinDlgPres.reset(); cinDlgBody.reset()
+        cinCfLpL.reset(); cinCfLpR.reset(); cinCfDelayL.reset(); cinCfDelayR.reset()
+        cinErDelayL.reset(); cinErDelayR.reset(); cinErDampL.reset(); cinErDampR.reset()
+        cinPreL.reset(); cinPreR.reset(); cinWarmL.reset(); cinWarmR.reset()
+        for (i in 0 until 4) { cinFdnLines[i].reset(); cinFdnDamp[i].reset(); cinFdnMudHp[i].reset() }
+        dsVocalLp.reset(); dsVocalHp.reset(); dsLowL.reset(); dsLowR.reset()
+        dsApA.reset(); dsApB.reset(); dsAirL.reset(); dsAirR.reset()
+        dsErDelayL.reset(); dsErDelayR.reset(); dsErDampL.reset(); dsErDampR.reset(); dsPreL.reset(); dsPreR.reset()
+        for (i in 0 until 4) { dsFdnLines[i].reset(); dsFdnDamp[i].reset(); dsFdnHp[i].reset() }
+
+        limEnv = 1f; dryPowerEnv = 1e-4f; wetPowerEnv = 1e-4f; loudnessMatchGain = 1f
+        curWet = if (targetEnabled) 1f else 0f
+        activeMode = targetMode; prevMode = activeMode; modeBlend = 1f
+        curIntensity = targetIntensity; curBass = targetBass
+        lastBassDb = -999f; lastRouteProfile = -1; lastModeForBass = -1
+        updateRouteAndBassFilters(curBass, targetRouteProfile, activeMode)
+    }
+
+    fun setParameters(config: SpatialAudioConfig, routeProfile: Int = ROUTE_UNKNOWN_SYSTEM) {
+        val c = config.clamped()
+        targetEnabled = c.enabled
+        targetMode = c.mode.modeId.coerceIn(MODE_WIDE_STEREO, MODE_DEEP_SPACE)
+        targetIntensity = c.spatialIntensity
+        targetBass = c.bassEnhancement
+        targetRouteProfile = routeProfile.coerceIn(ROUTE_WIRED_HEADPHONES, ROUTE_UNKNOWN_SYSTEM)
+    }
+
+    fun loadMeasuredHrir(leftIr: FloatArray?, rightIr: FloatArray?): Boolean {
+        synchronized(s3dHrirWriterLock) {
+            val slot = s3dHrirSlots[s3dHrirWriteIdx]
+            slot.setStereoPair(leftIr, rightIr)
+            val isValid = slot.valid
+            val prev = s3dHrirMiddleAndDirty.getAndSet((s3dHrirWriteIdx and 0x03) or 0x04)
+            s3dHrirWriteIdx = prev and 0x03
+            hasMeasuredHrir = isValid
+            return isValid
+        }
+    }
+
+    private fun syncPendingHrir() {
+        if ((s3dHrirMiddleAndDirty.get() and 0x04) == 0) return
+        val prev = s3dHrirMiddleAndDirty.getAndSet(s3dHrirReadIdx and 0x03)
+        s3dHrirReadIdx = prev and 0x03
+        s3dRtHrir.applySlot(s3dHrirSlots[s3dHrirReadIdx])
+    }
+
+    fun processFloatArray(input: FloatArray, output: FloatArray, frameCount: Int, inputChannels: Int) {
+        if (frameCount <= 0 || (inputChannels != 1 && inputChannels != 2)) return
+        val wantEnabled = targetEnabled
+        val tgtWet = if (wantEnabled) 1f else 0f
+        if (!wantEnabled && curWet < 1e-6f) {
+            curWet = 0f
+            if (inputChannels == 2) input.copyInto(output, 0, 0, frameCount * 2)
+            else for (i in 0 until frameCount) { val m = input[i]; output[i * 2] = m; output[i * 2 + 1] = m }
+            return
+        }
+        val tgtMode = targetMode
+        if (tgtMode != activeMode) { prevMode = activeMode; activeMode = tgtMode; modeBlend = 0f }
+        val tgtIntensity = targetIntensity; val tgtBass = targetBass; val routeProfile = targetRouteProfile
+        syncPendingHrir()
+        updateRouteAndBassFilters(curBass + (tgtBass - curBass) * min(1f, smoothCoeff * frameCount), routeProfile, activeMode)
+        val s = smoothCoeff; val isMono = inputChannels == 1
+        val ceiling = if (routeProfile == ROUTE_BLUETOOTH_HEADPHONES) 0.920f else if (routeProfile == ROUTE_UNKNOWN_SYSTEM) 0.944f else 0.966f
+        val threshold = ceiling * 0.93f
+
+        for (i in 0 until frameCount) {
+            val dryL = sanitize(if (isMono) input[i] else input[i * 2])
+            val dryR = sanitize(if (isMono) input[i] else input[i * 2 + 1])
+            curWet += s * (tgtWet - curWet); curIntensity += s * (tgtIntensity - curIntensity); curBass += s * (tgtBass - curBass)
+            val xL = bassMudDipL.process(bassShelfL.process(dcHpL.process(dryL)))
+            val xR = bassMudDipR.process(bassShelfR.process(dcHpR.process(dryR)))
+            var wetL = xL; var wetR = xR
+            if (curIntensity > 1e-4f) {
+                runMode(activeMode, xL, xR, isMono, routeProfile, frameOutA); wetL = frameOutA[0]; wetR = frameOutA[1]
+                if (modeBlend < 0.9995f && prevMode != activeMode) {
+                    runMode(prevMode, xL, xR, isMono, routeProfile, frameOutB)
+                    modeBlend += s * (1f - modeBlend)
+                    wetL = frameOutB[0] + modeBlend * (wetL - frameOutB[0])
+                    wetR = frameOutB[1] + modeBlend * (wetR - frameOutB[1])
+                } else modeBlend = 1f
+            } else modeBlend = 1f
+
+            val refPow = 0.5f * (xL * xL + xR * xR); val wetPow = 0.5f * (wetL * wetL + wetR * wetR)
+            dryPowerEnv += loudEnvCoeff * (refPow - dryPowerEnv); wetPowerEnv += loudEnvCoeff * (wetPow - wetPowerEnv)
+            if (dryPowerEnv > 1e-6f && wetPowerEnv > 1e-6f) {
+                val loClamp = if (activeMode == MODE_SURROUND_3D) 0.65f else 0.78f
+                val hiClamp = if (activeMode == MODE_SURROUND_3D) 1.28f else 1.12f
+                loudnessMatchGain += loudGainCoeff * (sqrt(dryPowerEnv / wetPowerEnv).coerceIn(loClamp, hiClamp) - loudnessMatchGain)
+            }
+            val bassHeadroom = 1f / (1f + 0.14f * curBass)
+            wetL *= loudnessMatchGain * bassHeadroom; wetR *= loudnessMatchGain * bassHeadroom
+            var outL = dryL + curWet * (wetL - dryL); var outR = dryR + curWet * (wetR - dryR)
+            val peak = max(abs(outL), abs(outR))
+            val desiredGain = if (peak > threshold) threshold / peak else 1f
+            limEnv += (if (desiredGain < limEnv) limAttack else limRelease) * (desiredGain - limEnv)
+            output[i * 2] = softClip(outL * limEnv, threshold, ceiling)
+            output[i * 2 + 1] = softClip(outR * limEnv, threshold, ceiling)
+        }
+    }
+
+    private fun runMode(mode: Int, xL: Float, xR: Float, isMono: Boolean, routeProfile: Int, out: FloatArray) {
+        when (mode) {
+            MODE_SURROUND_3D -> processSurround3D(xL, xR, isMono, routeProfile, out)
+            MODE_IMMERSIVE -> processImmersive(xL, xR, isMono, routeProfile, out)
+            MODE_CINEMA -> processCinema(xL, xR, isMono, routeProfile, out)
+            MODE_DEEP_SPACE -> processDeepSpace(xL, xR, isMono, routeProfile, out)
+            else -> processWideStereo(xL, xR, isMono, routeProfile, out)
+        }
+    }
+
+    private fun processWideStereo(xL: Float, xR: Float, isMono: Boolean, routeProfile: Int, out: FloatArray) {
+        val isSpeaker = routeProfile == ROUTE_BUILT_IN_SPEAKER || routeProfile == ROUTE_BLUETOOTH_SPEAKER
+        val amt = curIntensity.coerceIn(0f, 1f)
+        val lowL = wsLowL.process(xL); val lowR = wsLowR.process(xR); val hiL = xL - lowL; val hiR = xR - lowR
+        val lowMid = 0.5f * (lowL + lowR); val lowSide = 0.5f * (lowL - lowR) * (1f - 0.85f * amt)
+        val hiMid = 0.5f * (hiL + hiR); val hiSide = 0.5f * (hiL - hiR)
+        val vocalMid = wsVocalHp.process(wsVocalLp.process(hiMid)); val nonVocalMid = hiMid - vocalMid
+        wsMidEnv += wsEnvAlpha * (abs(vocalMid) - wsMidEnv); wsSideEnv += wsEnvAlpha * (abs(hiSide) - wsSideEnv)
+        val centerDom = wsMidEnv / (wsMidEnv + wsSideEnv + 1e-4f)
+        val decorSide = 0.5f * (wsApA2.process(wsApA1.process(nonVocalMid + hiSide * 0.45f)) - wsApB2.process(wsApB1.process(nonVocalMid - hiSide * 0.45f)))
+        val sideGain = 1f + amt * 2.95f * (if (isSpeaker) 1.18f else 1f) * (1f - 0.10f * centerDom)
+        val enhancedSide = wsSideAir.process(wsSidePres.process(hiSide * sideGain)) + decorSide * (if (isMono) 1.05f else 0.88f) * amt
+        val keptMid = vocalMid * (1f - 0.01f * amt) + nonVocalMid * (1f - 0.24f * amt)
+        val finalSide = enhancedSide / sqrt(0.95f + 0.05f * sideGain * sideGain)
+        wsMicroL.push(finalSide); wsMicroR.push(-finalSide)
+        val cueMix = amt * (if (isSpeaker) 0.24f else 0.20f)
+        out[0] = (lowMid + lowSide) + keptMid + finalSide * (1f - cueMix) + wsMicroL.readLinear(wsMicroSamples) * cueMix
+        out[1] = (lowMid - lowSide) + keptMid - finalSide * (1f - cueMix) + wsMicroR.readLinear(wsMicroSamples) * cueMix
+    }
+
+    private fun processSurround3D(xL: Float, xR: Float, isMono: Boolean, routeProfile: Int, out: FloatArray) {
+        val isBuiltInSpk = routeProfile == ROUTE_BUILT_IN_SPEAKER
+        val isBtSpk = routeProfile == ROUTE_BLUETOOTH_SPEAKER
+        val isSpeaker = isBuiltInSpk || isBtSpk
+        val isBtHp = routeProfile == ROUTE_BLUETOOTH_HEADPHONES
+
+        val rawAmt = curIntensity.coerceIn(0f, 1f)
+        val amt = rawAmt * (0.65f + 0.35f * rawAmt)
+
+        val lowL = s3dLowLpL.process(xL); val lowR = s3dLowLpR.process(xR)
+        val hiL = xL - lowL; val hiR = xR - lowR
+        val lowMid = 0.5f * (lowL + lowR)
+        val lowSide = 0.5f * (lowL - lowR) * (1f - (if (isSpeaker) 0.92f else 0.78f) * rawAmt)
+
+        val hiMid = 0.5f * (hiL + hiR); val hiSide = 0.5f * (hiL - hiR)
+        val detMid = s3dVocalLp.process(s3dVocalHp.process(hiMid))
+        val detSide = s3dVocalSideLp.process(s3dVocalSideHp.process(hiSide))
+        val absMid = abs(detMid); val absSide = abs(detSide)
+        s3dMidEnv += (if (absMid > s3dMidEnv) s3dCohAtk else s3dCohRel) * (absMid - s3dMidEnv)
+        s3dSideEnv += (if (absSide > s3dSideEnv) s3dCohAtk else s3dCohRel) * (absSide - s3dSideEnv)
+
+        val midRatio = s3dMidEnv / (s3dMidEnv + s3dSideEnv + 1e-5f)
+        val rawLock = ((midRatio - 0.52f) / 0.18f).coerceIn(0f, 1f)
+        s3dCohEnv += s3dCohRel * (rawLock - s3dCohEnv)
+        val vocalLock = if (isMono) 0.72f else s3dCohEnv
+
+        val protectedVocal = hiMid * vocalLock
+        val nonVocalMid = hiMid * (1f - vocalLock)
+
+        if (isSpeaker) {
+            val spkScale = if (isBuiltInSpk) 0.92f else 1f
+            val dL = s3dSpkApL2.process(s3dSpkApL1.process(nonVocalMid + hiSide * 0.65f))
+            val dR = s3dSpkApR2.process(s3dSpkApR1.process(nonVocalMid - hiSide * 0.65f))
+            val decorSide = 0.5f * (dL - dR)
+
+            val sideBoost = 1f + amt * (if (isBuiltInSpk) 2.15f else 2.35f) * (1f - 0.10f * vocalLock)
+            val shapedSide = s3dSpkSideAir.process(s3dSpkSideBand.process(hiSide * sideBoost)) +
+                decorSide * (if (isMono) 0.90f else 0.72f) * amt * spkScale
+            val sideNorm = 1f / sqrt(0.84f + 0.16f * sideBoost * sideBoost)
+            val safeSide = shapedSide * sideNorm
+
+            s3dSpkMicroL.push(safeSide); s3dSpkMicroR.push(-safeSide)
+            val microD = if (isBuiltInSpk) s3dSpkMicroBuiltIn else s3dSpkMicroBt
+            val microMix = amt * (if (isBuiltInSpk) 0.18f else 0.24f)
+            val widL = safeSide * (1f - microMix) + s3dSpkMicroL.readLinear(microD) * microMix
+            val widR = -safeSide * (1f - microMix) + s3dSpkMicroR.readLinear(microD) * microMix
+
+            val depthFeedL = s3dSpkDepthDampL.process(hiMid * 0.24f + safeSide * 1.10f)
+            val depthFeedR = s3dSpkDepthDampR.process(hiMid * 0.24f - safeSide * 1.10f)
+            s3dSpkDepthL.push(depthFeedL); s3dSpkDepthR.push(depthFeedR)
+            val depL = 0.38f * s3dSpkDepthL.readLinear(s3dSpkDepthTaps[0]) -
+                0.30f * s3dSpkDepthR.readLinear(s3dSpkDepthTaps[1]) +
+                0.22f * s3dSpkDepthL.readLinear(s3dSpkDepthTaps[2]) -
+                0.16f * s3dSpkDepthR.readLinear(s3dSpkDepthTaps[3])
+            val depR = 0.38f * s3dSpkDepthR.readLinear(s3dSpkDepthTaps[0]) -
+                0.30f * s3dSpkDepthL.readLinear(s3dSpkDepthTaps[1]) +
+                0.22f * s3dSpkDepthR.readLinear(s3dSpkDepthTaps[2]) -
+                0.16f * s3dSpkDepthL.readLinear(s3dSpkDepthTaps[3])
+            val depMix = amt * (if (isBuiltInSpk) 0.56f else 0.62f)
+
+            val focusAmt = rawAmt * (if (isBuiltInSpk) 0.72f else 0.42f)
+            val focusedVocal = protectedVocal + focusAmt * (s3dSpkVocalFocus.process(protectedVocal) - protectedVocal)
+            val keptNonVocal = nonVocalMid * (1f - 0.12f * amt)
+
+            out[0] = (lowMid + lowSide) + focusedVocal + keptNonVocal + widL + depL * depMix
+            out[1] = (lowMid - lowSide) + focusedVocal + keptNonVocal + widR + depR * depMix
+            return
+        }
+
+        val routeScale = if (isBtHp) 0.94f else if (routeProfile == ROUTE_UNKNOWN_SYSTEM) 0.84f else 1f
+        val eff = (amt * routeScale).coerceIn(0f, 1f)
+
+        val instL = nonVocalMid + hiSide; val instR = nonVocalMid - hiSide
+        val aL = abs(instL); val aR = abs(instR)
+        s3dEnvL += (if (aL > s3dEnvL) s3dPanAtk else s3dPanRel) * (aL - s3dEnvL)
+        s3dEnvR += (if (aR > s3dEnvR) s3dPanAtk else s3dPanRel) * (aR - s3dEnvR)
+        val panL = s3dEnvL / (s3dEnvL + s3dEnvR + 1e-5f); val panR = 1f - panL
+        val wL = if (isMono) 0.95f else (panL * 1.90f).coerceIn(0f, 1f)
+        val wR = if (isMono) 0.95f else (panR * 1.90f).coerceIn(0f, 1f)
+        val stereoSym = (2f * min(panL, panR)).coerceIn(0f, 1f)
+
+        val frontWidthBoost = eff * 1.35f * stereoSym
+        val vFrontL = (nonVocalMid * (1f - 0.18f * eff * stereoSym) + hiSide * (1f + frontWidthBoost)) * (0.20f + 0.80f * wL)
+        val vFrontR = (nonVocalMid * (1f - 0.18f * eff * stereoSym) - hiSide * (1f + frontWidthBoost)) * (0.20f + 0.80f * wR)
+
+        val sideInL = if (isMono) nonVocalMid * 0.95f else hiSide * 1.50f + instL * 0.34f
+        val sideInR = if (isMono) -nonVocalMid * 0.95f else -hiSide * 1.50f + instR * 0.34f
+        val vSideL = s3dSideApL2.process(s3dSideApL1.process(sideInL)) * eff * wL
+        val vSideR = s3dSideApR2.process(s3dSideApR1.process(sideInR)) * eff * wR
+
+        val rearInL = s3dRearAirLpL.process(s3dRearApL2.process(s3dRearApL1.process(
+            if (isMono) nonVocalMid * 0.85f else hiSide * 1.25f + instL * 0.28f
+        )))
+        val rearInR = s3dRearAirLpR.process(s3dRearApR2.process(s3dRearApR1.process(
+            if (isMono) -nonVocalMid * 0.85f else -hiSide * 1.25f + instR * 0.28f
+        )))
+        s3dRearSepL.push(rearInL); s3dRearSepR.push(rearInR)
+        val vRearL = s3dRearSepL.readLinear(s3dRearSepLSamples) * eff * wL
+        val vRearR = s3dRearSepR.readLinear(s3dRearSepRSamples) * eff * wR
+
+        val binStageL: Float
+        val binStageR: Float
+        if (s3dRtHrir.valid) {
+            val busL = vFrontL + vSideL * 0.58f + vRearL * 0.45f
+            val busR = vFrontR + vSideR * 0.58f + vRearR * 0.45f
+            val hL = s3dRtHrir.ll.process(busL) + s3dRtHrir.lr.process(busR)
+            val hR = s3dRtHrir.rr.process(busR) + s3dRtHrir.rl.process(busL)
+            val hMix = (eff * 0.85f).coerceIn(0f, 0.88f)
+            binStageL = busL * (1f - hMix) + hL * hMix
+            binStageR = busR * (1f - hMix) + hR * hMix
+        } else {
+            val fIpsiL = vFrontL * (1f - 0.78f * eff) + s3dFrontNotchL.process(s3dFrontPeakL.process(vFrontL)) * (0.78f * eff)
+            val fIpsiR = vFrontR * (1f - 0.78f * eff) + s3dFrontNotchR.process(s3dFrontPeakR.process(vFrontR)) * (0.78f * eff)
+            s3dItdFrontL.push(s3dFrontShL.process(vFrontL)); s3dItdFrontR.push(s3dFrontShR.process(vFrontR))
+            val fContra = 0.16f * eff
+            val binFL = fIpsiL + fContra * s3dItdFrontR.readLinear(s3dItdFrontSamples)
+            val binFR = fIpsiR + fContra * s3dItdFrontL.readLinear(s3dItdFrontSamples)
+
+            val sIpsiL = s3dSideDipL.process(s3dSidePeakL.process(vSideL))
+            val sIpsiR = s3dSideDipR.process(s3dSidePeakR.process(vSideR))
+            s3dItdSideL.push(s3dSideShL.process(vSideL)); s3dItdSideR.push(s3dSideShR.process(vSideR))
+            val sContra = 0.10f * eff
+            val binSL = sIpsiL + sContra * s3dItdSideR.readLinear(s3dItdSideSamples)
+            val binSR = sIpsiR + sContra * s3dItdSideL.readLinear(s3dItdSideSamples)
+
+            val rIpsiL = s3dRearBodyL.process(s3dRearDipL.process(s3dRearShelfL.process(vRearL)))
+            val rIpsiR = s3dRearBodyR.process(s3dRearDipR.process(s3dRearShelfR.process(vRearR)))
+            s3dItdRearL.push(s3dRearShL.process(vRearL)); s3dItdRearR.push(s3dRearShR.process(vRearR))
+            val rContra = 0.12f * eff
+            val binRL = rIpsiL + rContra * s3dItdRearR.readLinear(s3dItdRearSamples)
+            val binRR = rIpsiR + rContra * s3dItdRearL.readLinear(s3dItdRearSamples)
+
+            val sideW = 0.78f; val rearW = 0.58f
+            val norm = 1f / sqrt(1f + (sideW * sideW + rearW * rearW) * eff * eff * 0.36f)
+            binStageL = (binFL + binSL * sideW + binRL * rearW) * norm
+            binStageR = (binFR + binSR * sideW + binRR * rearW) * norm
+        }
+
+        s3dErDelayL.push(s3dErDampL.process(binStageL))
+        s3dErDelayR.push(s3dErDampR.process(binStageR))
+        val erL = 0.34f * s3dErDelayL.readLinear(s3dErTaps[0]) +
+            0.24f * s3dErDelayR.readLinear(s3dErTaps[1]) -
+            0.18f * s3dErDelayL.readLinear(s3dErTaps[2]) +
+            0.12f * s3dErDelayR.readLinear(s3dErTaps[3])
+        val erR = 0.34f * s3dErDelayR.readLinear(s3dErTaps[0]) +
+            0.24f * s3dErDelayL.readLinear(s3dErTaps[1]) -
+            0.18f * s3dErDelayR.readLinear(s3dErTaps[2]) +
+            0.12f * s3dErDelayL.readLinear(s3dErTaps[3])
+
+        val erMix = (eff * 0.18f * (0.35f + 0.65f * stereoSym)).coerceIn(0f, 0.20f)
+        val erNorm = 1f / sqrt(1f + erMix * erMix)
+        val extStageL = (binStageL + erL * erMix) * erNorm
+        val extStageR = (binStageR + erR * erMix) * erNorm
+
+        val clearVocal = protectedVocal + eff * 0.35f * (s3dVocalPres.process(protectedVocal) - protectedVocal)
+        out[0] = (lowMid + lowSide) + clearVocal + extStageL
+        out[1] = (lowMid - lowSide) + clearVocal + extStageR
+    }
+
+    private fun processImmersive(xL: Float, xR: Float, isMono: Boolean, routeProfile: Int, out: FloatArray) {
+        val isSpeaker = routeProfile == ROUTE_BUILT_IN_SPEAKER || routeProfile == ROUTE_BLUETOOTH_SPEAKER
+        val amt = curIntensity.coerceIn(0f, 1f)
+        val mid = 0.5f * (xL + xR); val side = 0.5f * (xL - xR)
+        val vocal = immVocalHp.process(immVocalLp.process(mid)); val nonVocalMid = mid - vocal
+        val spread = 0.5f * (immApL.process(nonVocalMid + side * 0.35f) - immApR.process(nonVocalMid - side * 0.35f))
+        val sideGain = 1f + amt * (if (isSpeaker) 1.35f else 1.25f)
+        val expSide = (side * sideGain + spread * amt * (if (isMono) 0.65f else 0.38f)) / sqrt(0.84f + 0.16f * sideGain * sideGain)
+        val directL = vocal + nonVocalMid * (1f - 0.10f * amt) + expSide
+        val directR = vocal + nonVocalMid * (1f - 0.10f * amt) - expSide
+
+        immErDelayL.push(immErDampL.process(directL - vocal * 0.20f * amt))
+        immErDelayR.push(immErDampR.process(directR - vocal * 0.20f * amt))
+        val erL = 0.29f * immErDelayL.readLinear(immErBaseTaps[0]) + 0.24f * immErDelayR.readLinear(immErBaseTaps[1]) - 0.19f * immErDelayL.readLinear(immErBaseTaps[2]) + 0.16f * immErDelayR.readLinear(immErBaseTaps[3]) - 0.13f * immErDelayL.readLinear(immErBaseTaps[4]) + 0.10f * immErDelayR.readLinear(immErBaseTaps[5]) - 0.08f * immErDelayL.readLinear(immErBaseTaps[6]) + 0.06f * immErDelayR.readLinear(immErBaseTaps[7])
+        val erR = 0.29f * immErDelayR.readLinear(immErBaseTaps[0]) + 0.24f * immErDelayL.readLinear(immErBaseTaps[1]) - 0.19f * immErDelayR.readLinear(immErBaseTaps[2]) + 0.16f * immErDelayL.readLinear(immErBaseTaps[3]) - 0.13f * immErDelayR.readLinear(immErBaseTaps[4]) + 0.10f * immErDelayL.readLinear(immErBaseTaps[5]) - 0.08f * immErDelayR.readLinear(immErBaseTaps[6]) + 0.06f * immErDelayL.readLinear(immErBaseTaps[7])
+
+        immPreL.push(directL - vocal * 0.28f * amt); immPreR.push(directR - vocal * 0.28f * amt)
+        val pdL = immPreL.readLinear(immPreSamples); val pdR = immPreR.readLinear(immPreSamples)
+        val d0 = immFdnHp[0].process(immFdnDamp[0].process(immFdnLines[0].readLinear(immFdnTaps[0])))
+        val d1 = immFdnHp[1].process(immFdnDamp[1].process(immFdnLines[1].readLinear(immFdnTaps[1])))
+        val d2 = immFdnHp[2].process(immFdnDamp[2].process(immFdnLines[2].readLinear(immFdnTaps[2])))
+        val d3 = immFdnHp[3].process(immFdnDamp[3].process(immFdnLines[3].readLinear(immFdnTaps[3])))
+        val h0 = 0.5f * (d0 + d1 + d2 + d3); val h1 = 0.5f * (d0 - d1 + d2 - d3)
+        val h2 = 0.5f * (d0 + d1 - d2 - d3); val h3 = 0.5f * (d0 - d1 - d2 + d3)
+        val fb = if (isSpeaker) 0.44f else 0.46f + 0.12f * amt; val inGain = 0.54f
+        immFdnLines[0].push(sanitize(h0 * fb + pdL * inGain)); immFdnLines[1].push(sanitize(h1 * fb + pdR * inGain))
+        immFdnLines[2].push(sanitize(h2 * fb + (pdL - pdR) * 0.60f * inGain)); immFdnLines[3].push(sanitize(h3 * fb + (pdL + pdR) * 0.60f * inGain))
+        val diffL = 0.72f * (d0 + d2 - 0.36f * d1); val diffR = 0.72f * (d1 - d2 + 0.36f * d3)
+
+        val routeScale = if (isSpeaker) 0.86f else 1f
+        val erMix = (amt * 0.46f * routeScale).coerceIn(0f, 0.52f)
+        val diffMix = (amt * (if (isMono) 0.46f else 0.40f) * routeScale).coerceIn(0f, 0.48f)
+        val envNorm = 1f / sqrt(1f + erMix * erMix + diffMix * diffMix)
+        val sL = (directL + erL * erMix + diffL * diffMix) * envNorm; val sR = (directR + erR * erMix + diffR * diffMix) * envNorm
+        immCfDelayL.push(immCfLpL.process(sL)); immCfDelayR.push(immCfLpR.process(sR))
+        val cfRoute = if (isSpeaker) 0f else if (routeProfile == ROUTE_UNKNOWN_SYSTEM) 0.50f else 1f
+        val cfAmt = amt * 0.16f * cfRoute; val cfNorm = 1f / (1f + cfAmt * 0.58f)
+        out[0] = (sL + cfAmt * immCfDelayR.readLinear(immCfDelaySamples)) * cfNorm
+        out[1] = (sR + cfAmt * immCfDelayL.readLinear(immCfDelaySamples)) * cfNorm
+    }
+
+    private fun processCinema(xL: Float, xR: Float, isMono: Boolean, routeProfile: Int, out: FloatArray) {
+        val isBuiltInSpeaker = routeProfile == ROUTE_BUILT_IN_SPEAKER
+        val isAnySpeaker = isBuiltInSpeaker || routeProfile == ROUTE_BLUETOOTH_SPEAKER
+        val amt = curIntensity.coerceIn(0f, 1f)
+        val mid = 0.5f * (xL + xR); val side = 0.5f * (xL - xR)
+        val rawDialogue = cinDlgHp.process(cinDlgLp.process(mid))
+        val dialogue = rawDialogue + amt * 0.72f * (cinDlgBody.process(cinDlgPres.process(rawDialogue)) - rawDialogue)
+        val musicMid = mid - rawDialogue
+        val widthGain = 1f + amt * (if (isAnySpeaker) 1.32f else 1.22f)
+        val stageNorm = 1f / sqrt(0.80f + 0.20f * widthGain * widthGain)
+        val frontL = (dialogue * (1f + 0.14f * amt) + musicMid * (1f - 0.10f * amt) + side * widthGain) * stageNorm
+        val frontR = (dialogue * (1f + 0.14f * amt) + musicMid * (1f - 0.10f * amt) - side * widthGain) * stageNorm
+
+        cinErDelayL.push(cinErDampL.process(frontL - dialogue * 0.25f * amt)); cinErDelayR.push(cinErDampR.process(frontR - dialogue * 0.25f * amt))
+        val erL = 0.29f * cinErDelayL.readLinear(cinErBaseTaps[0]) + 0.24f * cinErDelayR.readLinear(cinErBaseTaps[1]) - 0.19f * cinErDelayL.readLinear(cinErBaseTaps[2]) + 0.16f * cinErDelayR.readLinear(cinErBaseTaps[3]) - 0.13f * cinErDelayL.readLinear(cinErBaseTaps[4]) + 0.10f * cinErDelayR.readLinear(cinErBaseTaps[5]) - 0.08f * cinErDelayL.readLinear(cinErBaseTaps[6]) + 0.06f * cinErDelayR.readLinear(cinErBaseTaps[7])
+        val erR = 0.29f * cinErDelayR.readLinear(cinErBaseTaps[0]) + 0.24f * cinErDelayL.readLinear(cinErBaseTaps[1]) - 0.19f * cinErDelayR.readLinear(cinErBaseTaps[2]) + 0.16f * cinErDelayL.readLinear(cinErBaseTaps[3]) - 0.13f * cinErDelayR.readLinear(cinErBaseTaps[4]) + 0.10f * cinErDelayL.readLinear(cinErBaseTaps[5]) - 0.08f * cinErDelayR.readLinear(cinErBaseTaps[6]) + 0.06f * cinErDelayL.readLinear(cinErBaseTaps[7])
+
+        cinPreL.push(frontL - dialogue * 0.30f * amt); cinPreR.push(frontR - dialogue * 0.30f * amt)
+        val pdL = cinPreL.readLinear(cinPreSamples); val pdR = cinPreR.readLinear(cinPreSamples)
+        val d0 = cinFdnMudHp[0].process(cinFdnDamp[0].process(cinFdnLines[0].readLinear(cinFdnBaseTaps[0])))
+        val d1 = cinFdnMudHp[1].process(cinFdnDamp[1].process(cinFdnLines[1].readLinear(cinFdnBaseTaps[1])))
+        val d2 = cinFdnMudHp[2].process(cinFdnDamp[2].process(cinFdnLines[2].readLinear(cinFdnBaseTaps[2])))
+        val d3 = cinFdnMudHp[3].process(cinFdnDamp[3].process(cinFdnLines[3].readLinear(cinFdnBaseTaps[3])))
+        val h0 = 0.5f * (d0 + d1 + d2 + d3); val h1 = 0.5f * (d0 - d1 + d2 - d3)
+        val h2 = 0.5f * (d0 + d1 - d2 - d3); val h3 = 0.5f * (d0 - d1 - d2 + d3)
+        val fb = if (isBuiltInSpeaker) 0.48f else 0.50f + 0.16f * amt; val inGain = 0.58f
+        cinFdnLines[0].push(sanitize(h0 * fb + pdL * inGain)); cinFdnLines[1].push(sanitize(h1 * fb + pdR * inGain))
+        cinFdnLines[2].push(sanitize(h2 * fb + (pdL - pdR) * 0.62f * inGain)); cinFdnLines[3].push(sanitize(h3 * fb + (pdL + pdR) * 0.62f * inGain))
+        val revL = 0.74f * (d0 + d2 - d1 * 0.38f); val revR = 0.74f * (d1 - d2 + d3 * 0.38f)
+
+        val routeAmbScale = if (isBuiltInSpeaker) 0.78f else if (routeProfile == ROUTE_BLUETOOTH_HEADPHONES) 0.90f else 1f
+        val erMix = (amt * 0.46f * routeAmbScale).coerceIn(0f, 0.50f)
+        val revMix = ((amt * 0.48f + if (isMono) 0.12f * amt else 0f) * routeAmbScale).coerceIn(0f, 0.54f)
+        val directKeep = 1f / sqrt(1f + erMix * erMix + revMix * revMix * 1.15f)
+        val rawCL = frontL * directKeep + erL * erMix + revL * revMix
+        val rawCR = frontR * directKeep + erR * erMix + revR * revMix
+        val warmL = rawCL + amt * (cinWarmL.process(rawCL) - rawCL); val warmR = rawCR + amt * (cinWarmR.process(rawCR) - rawCR)
+        cinCfDelayL.push(cinCfLpL.process(warmL)); cinCfDelayR.push(cinCfLpR.process(warmR))
+        val cfRoute = if (isAnySpeaker) 0f else if (routeProfile == ROUTE_UNKNOWN_SYSTEM) 0.50f else 1f
+        val cfAmt = amt * 0.16f * cfRoute; val cfNorm = 1f / (1f + cfAmt * 0.60f)
+        out[0] = (warmL + cfAmt * cinCfDelayR.readLinear(cinCfDelaySamples)) * cfNorm
+        out[1] = (warmR + cfAmt * cinCfDelayL.readLinear(cinCfDelaySamples)) * cfNorm
+    }
+
+    // PRESERVED 100% UNCHANGED FROM V31!
+    private fun processDeepSpace(xL: Float, xR: Float, isMono: Boolean, routeProfile: Int, out: FloatArray) {
+        val isBuiltInSpeaker = routeProfile == ROUTE_BUILT_IN_SPEAKER
+        val amt = curIntensity.coerceIn(0f, 1f)
+        val lowL = dsLowL.process(xL); val lowR = dsLowR.process(xR); val hiL = xL - lowL; val hiR = xR - lowR
+        val lowMid = 0.5f * (lowL + lowR); val lowSide = 0.5f * (lowL - lowR) * (1f - 0.75f * amt)
+        val hiMid = 0.5f * (hiL + hiR); val hiSide = 0.5f * (hiL - hiR)
+        val vocal = dsVocalHp.process(dsVocalLp.process(hiMid)); val nonVocalMid = hiMid - vocal
+        val decor = 0.5f * (dsApA.process(nonVocalMid + hiSide * 0.4f) - dsApB.process(nonVocalMid - hiSide * 0.4f))
+        val sideGain = 1f + amt * 1.45f
+        val expSide = (hiSide * sideGain + decor * amt * (if (isMono) 0.72f else 0.46f)) / sqrt(0.84f + 0.16f * sideGain * sideGain)
+        val coreL = (lowMid + lowSide) + vocal + nonVocalMid * (1f - 0.12f * amt) + expSide
+        val coreR = (lowMid - lowSide) + vocal + nonVocalMid * (1f - 0.12f * amt) - expSide
+
+        dsErDelayL.push(dsErDampL.process(coreL)); dsErDelayR.push(dsErDampR.process(coreR))
+        val erL = 0.27f * dsErDelayL.readLinear(dsErTaps[0]) + 0.23f * dsErDelayR.readLinear(dsErTaps[1]) - 0.19f * dsErDelayL.readLinear(dsErTaps[2]) + 0.16f * dsErDelayR.readLinear(dsErTaps[3]) - 0.13f * dsErDelayL.readLinear(dsErTaps[4]) + 0.11f * dsErDelayR.readLinear(dsErTaps[5]) - 0.09f * dsErDelayL.readLinear(dsErTaps[6]) + 0.07f * dsErDelayR.readLinear(dsErTaps[7])
+        val erR = 0.27f * dsErDelayR.readLinear(dsErTaps[0]) + 0.23f * dsErDelayL.readLinear(dsErTaps[1]) - 0.19f * dsErDelayR.readLinear(dsErTaps[2]) + 0.16f * dsErDelayL.readLinear(dsErTaps[3]) - 0.13f * dsErDelayR.readLinear(dsErTaps[4]) + 0.11f * dsErDelayL.readLinear(dsErTaps[5]) - 0.09f * dsErDelayR.readLinear(dsErTaps[6]) + 0.07f * dsErDelayL.readLinear(dsErTaps[7])
+
+        dsPreL.push(coreL); dsPreR.push(coreR)
+        val pdL = dsPreL.readLinear(dsPreSamples); val pdR = dsPreR.readLinear(dsPreSamples)
+        val d0 = dsFdnHp[0].process(dsFdnDamp[0].process(dsFdnLines[0].readLinear(dsFdnTaps[0])))
+        val d1 = dsFdnHp[1].process(dsFdnDamp[1].process(dsFdnLines[1].readLinear(dsFdnTaps[1])))
+        val d2 = dsFdnHp[2].process(dsFdnDamp[2].process(dsFdnLines[2].readLinear(dsFdnTaps[2])))
+        val d3 = dsFdnHp[3].process(dsFdnDamp[3].process(dsFdnLines[3].readLinear(dsFdnTaps[3])))
+        val h0 = 0.5f * (d0 + d1 + d2 + d3); val h1 = 0.5f * (d0 - d1 + d2 - d3)
+        val h2 = 0.5f * (d0 + d1 - d2 - d3); val h3 = 0.5f * (d0 - d1 - d2 + d3)
+        val fb = if (isBuiltInSpeaker) 0.48f + 0.12f * amt else 0.58f + 0.20f * amt; val inGain = 0.55f
+        dsFdnLines[0].push(sanitize(h0 * fb + pdL * inGain)); dsFdnLines[1].push(sanitize(h1 * fb + pdR * inGain))
+        dsFdnLines[2].push(sanitize(h2 * fb + (pdL - pdR) * 0.65f * inGain)); dsFdnLines[3].push(sanitize(h3 * fb + (pdL + pdR) * 0.65f * inGain))
+        val haloL = dsAirL.process(0.75f * (d0 + d2 - 0.42f * d1)); val haloR = dsAirR.process(0.75f * (d1 - d2 + 0.42f * d3))
+
+        val routeScale = if (isBuiltInSpeaker) 0.78f else 1f
+        val erMix = (amt * 0.36f * routeScale).coerceIn(0f, 0.42f)
+        val revMix = (amt * (if (isMono) 0.66f else 0.58f) * routeScale).coerceIn(0f, 0.68f)
+        val directKeep = 1f / sqrt(1f + erMix * erMix + revMix * revMix * 1.10f)
+        out[0] = coreL * directKeep + erL * erMix + haloL * revMix
+        out[1] = coreR * directKeep + erR * erMix + haloR * revMix
+    }
+
+    fun processFloatBuffer(inputBuffer: ByteBuffer, outputBuffer: ByteBuffer, frameCount: Int, inputChannels: Int) {
+        if (frameCount <= 0 || (inputChannels != 1 && inputChannels != 2)) return
+        var basePos = inputBuffer.position(); var remaining = frameCount
+        while (remaining > 0) {
+            val chunk = min(remaining, PCM_CHUNK_FRAMES)
+            for (i in 0 until chunk * inputChannels) chunkIn[i] = inputBuffer.getFloat(basePos + i * 4)
+            processFloatArray(chunkIn, chunkOut, chunk, inputChannels)
+            for (i in 0 until chunk * 2) outputBuffer.putFloat(chunkOut[i])
+            basePos += chunk * inputChannels * 4; remaining -= chunk
+        }
+    }
+
+    fun processPcm16Buffer(inputBuffer: ByteBuffer, outputBuffer: ByteBuffer, frameCount: Int, inputChannels: Int) {
+        if (frameCount <= 0 || (inputChannels != 1 && inputChannels != 2)) return
+        var basePos = inputBuffer.position(); var remaining = frameCount; val inv = 1f / 32768f
+        while (remaining > 0) {
+            val chunk = min(remaining, PCM_CHUNK_FRAMES)
+            for (i in 0 until chunk * inputChannels) chunkIn[i] = inputBuffer.getShort(basePos + i * 2).toFloat() * inv
+            processFloatArray(chunkIn, chunkOut, chunk, inputChannels)
+            for (i in 0 until chunk * 2) outputBuffer.putShort((chunkOut[i].coerceIn(-1f, 1f) * 32767f).roundToInt().coerceIn(-32768, 32767).toShort())
+            basePos += chunk * inputChannels * 2; remaining -= chunk
+        }
+    }
+
+    private fun updateRouteAndBassFilters(bassAmount: Float, routeProfile: Int, mode: Int) {
+        val isBuiltInSpeaker = routeProfile == ROUTE_BUILT_IN_SPEAKER
+        val isBtSpeaker = routeProfile == ROUTE_BLUETOOTH_SPEAKER
+        val isUnknown = routeProfile == ROUTE_UNKNOWN_SYSTEM
+        val isCinemaOrDeep = mode == MODE_CINEMA || mode == MODE_DEEP_SPACE
+        if (routeProfile != lastRouteProfile || mode != lastModeForBass) {
+            val hpHz = if (isBuiltInSpeaker) 58f else if (isBtSpeaker) 42f else if (isUnknown) 35f else 28f
+            dcHpL.setHighPass(sampleRate, hpHz, 0.7071f); dcHpR.setHighPass(sampleRate, hpHz, 0.7071f)
+            lastRouteProfile = routeProfile; lastModeForBass = mode; lastBassDb = -999f
+        }
+        val shelfHz = if (isBuiltInSpeaker) 115f else if (isCinemaOrDeep) 95f else 105f
+        val maxDb = if (isBuiltInSpeaker) 4.2f else if (isUnknown) (if (isCinemaOrDeep) 6.8f else 5.8f) else if (isCinemaOrDeep) 8.2f else 7.0f
+        val amt = bassAmount.coerceIn(0f, 1f); val targetDb = amt * maxDb
+        if (abs(targetDb - lastBassDb) >= 0.05f) {
+            bassShelfL.setLowShelf(sampleRate, shelfHz, targetDb, 0.72f); bassShelfR.setLowShelf(sampleRate, shelfHz, targetDb, 0.72f)
+            bassMudDipL.setPeaking(sampleRate, 250f, -1.6f * amt, 1.15f); bassMudDipR.setPeaking(sampleRate, 250f, -1.6f * amt, 1.15f)
+            lastBassDb = targetDb
+        }
+    }
+
+    companion object {
+        const val PCM_CHUNK_FRAMES = 512
+        const val MAX_HRIR_TAPS = 256
+        const val MODE_WIDE_STEREO = 0
+        const val MODE_SURROUND_3D = 1
+        const val MODE_IMMERSIVE = 2
+        const val MODE_CINEMA = 3
+        const val MODE_DEEP_SPACE = 4
+        const val ROUTE_WIRED_HEADPHONES = 0
+        const val ROUTE_BLUETOOTH_HEADPHONES = 1
+        const val ROUTE_BUILT_IN_SPEAKER = 2
+        const val ROUTE_BLUETOOTH_SPEAKER = 3
+        const val ROUTE_UNKNOWN_SYSTEM = 4
+        private fun sanitize(s: Float): Float = if (!s.isFinite() || abs(s) < 1e-24f) 0f else s
+        private fun softClip(raw: Float, knee: Float, ceiling: Float): Float {
+            val x = sanitize(raw); val ax = abs(x)
+            if (ax <= knee) return x
+            val span = max(ceiling - knee, 0.01f)
+            val shaped = knee + span * tanh(((ax - knee) / span).toDouble()).toFloat()
+            return if (x >= 0f) shaped else -shaped
+        }
+    }
+}

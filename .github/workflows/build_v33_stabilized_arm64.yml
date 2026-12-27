@@ -1,5 +1,5 @@
 name: Build v33 Stabilized APK (arm64)
-# retry 1: trigger rebuild after transient plugin resolution failure
+# fix: corrected kotlin-android plugin id in gradle/libs.versions.toml
 
 on:
   push:

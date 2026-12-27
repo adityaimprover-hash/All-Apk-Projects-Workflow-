@@ -54,6 +54,12 @@ android {
         }
         jniLibs {
             useLegacyPackaging = false
+            // core:audio and core:metadata each package the identical NDK libc++_shared.so
+            pickFirsts += "**/libc++_shared.so"
+            // arm64-v8a only: drop stray 32-bit / emulator .so files from dependencies
+            excludes += "lib/armeabi-v7a/**"
+            excludes += "lib/x86/**"
+            excludes += "lib/x86_64/**"
         }
     }
 }

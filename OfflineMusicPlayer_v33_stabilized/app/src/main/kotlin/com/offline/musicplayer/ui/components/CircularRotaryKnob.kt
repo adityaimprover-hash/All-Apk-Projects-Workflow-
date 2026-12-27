@@ -34,7 +34,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -158,7 +157,6 @@ fun CircularRotaryKnob(
                 .semantics(mergeDescendants = true) {
                     contentDescription = "$label rotary control"
                     stateDescription = percentText
-                    role = Role.ValuePicker
                     progressBarRangeInfo = ProgressBarRangeInfo(
                         current = clampedValue,
                         range = 0f..1f

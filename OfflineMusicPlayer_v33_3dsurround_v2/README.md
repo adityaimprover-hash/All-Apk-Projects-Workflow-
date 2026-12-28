@@ -1,0 +1,60 @@
+# Offline Music Player (Android 10–16)
+
+Lightweight, minimal, modular Android offline music player engineered around strictly independent native audio decoding (FFmpeg 7.1 + TinySoundFont), TagLib 2.x metadata parsing, reliable folder hiding/scanning, and Media3 background playback.
+
+## Key Engineering Guarantees
+
+- **Zero Silent System Fallback:** `IndependentAudioDataSource` never silently falls back to Android's system `MediaCodec`/`MediaExtractor`. If native FFmpeg or TinySoundFont binaries are missing, `NativeDecoderUnavailableException` (`NATIVE_DECODER_UNAVAILABLE`) is explicitly raised and reported separately from playback errors.
+- **Strict Build-Time Native Dependency Check:** CMake defaults to `REQUIRE_NATIVE_DEPS=ON` and fails the build if FFmpeg 7.1 (`libavformat.a`, `libavcodec.a`, `libswresample.a`, `libavutil.a`), TagLib 2.x (`libtag.a`), or TinySoundFont (`tsf.h`, `tml.h`) are missing.
+- **Android 15 & 16 Compatibility:** `arm64-v8a` prioritized first with `-Wl,-z,max-page-size=16384` (16 KB ELF page alignment) and `useLegacyPackaging = false`.
+- **Bundled GM SoundFont Asset:** Valid SF2.01 General MIDI SoundFont (`app/src/main/assets/soundfont/gm_compact.sf2`, 128 GM presets + Bank 128 percussion) included and verified at Gradle `preBuild`.
+
+## Build & Independent Decoder Verification
+
+1. Compile Android NDK native static libraries (`arm64-v8a` primary):
+   ```bash
+   export ANDROID_NDK_HOME=/path/to/android-ndk
+   ./scripts/build_native_deps.sh arm64-v8a armeabi-v7a x86_64
+   ```
+2. Generate all 16 real test audio fixtures (`MP3, FLAC, WAV, AAC, M4A, OGG, OPUS, WMA, AIFF, ALAC, APE, AC3, EAC3, DTS, AMR, MID`) and run the standalone FFmpeg 7.1 + TinySoundFont decoder verification harness:
+   ```bash
+   ./scripts/generate_test_audio_samples.sh
+   ./scripts/verify_decoders_host.sh
+   ```
+3. Run unit tests and assemble the APK:
+   ```bash
+   gradle testDebugUnitTest
+   gradle :app:assembleDebug -PrequireNativeDeps=ON
+   ```
+4. Run Android on-device verification across all 16 formats:
+   ```bash
+   gradle :core:audio:connectedDebugAndroidTest
+   ```
+
+## V33 Advanced 3D Surround Spatial Audio Engine
+
+- **6-Channel Virtual Surround Binaural Renderer (Headphones):** Front (±35°), Wide Side (±90°), and Rear (±125°) virtual feeds with Woodworth ITD (`0.29 / 0.66 / 0.54 ms`), frequency-dependent contralateral head-shadow ILD shelves, angle-specific pinna spectral cues, and ultra-dry vocal-excluded externalization micro-reflections (zero LFO auto-panning, zero artificial reverb tail).
+- **Phase-Coherent Center Vocal & Consonant Protection:** Side-chain vocal-band coherence (`220 Hz–4.8 kHz`) drives a zero-phase-distortion broadband center lock so lead vocals and consonants stay clear and centered even at 95–100% intensity.
+- **Dedicated Speaker Rendering Path:** Built-in phone speakers and Bluetooth speakers bypass headphone HRTF/pinna/crossfeed filters and run a dedicated mono-compatible speaker spatialization & dry depth stage.
+- **Lock-Free 256-Tap 2×2 Measured HRIR Support (Honest Fallback):** Supports licensed diffuse-field-equalized stereo WAV HRIRs up to 256 taps placed in `app/src/main/assets/hrir/` with a valid `LICENSE.txt`. No HRIR dataset is bundled by default; diagnostics honestly report `Not Bundled` and `Approximate Parametric HRTF`. See [`docs/HRIR_LICENSING.md`](docs/HRIR_LICENSING.md) for dataset format, normalization, and licensing requirements.
+- **Mode Preservation:** `Wide Stereo`, `Immersive`, `Cinema`, `Deep Space` (bit-exact V31 FNV-1a preserved), and all 5 Sound Effects modes remain intact.
+
+### Repeatable A/B Listening Test Workflow (On-Device)
+
+1. Select three reference tracks: (a) acoustic vocal + guitar, (b) wide studio pop/rock mix, and (c) live concert or orchestral recording.
+2. Open **Settings → Spatial Audio**, set **Bass Enhancement** to `0%` to isolate spatialization from bass EQ, and run **Run Loudness-Matched A/B Verification** to confirm `3D Surround` and `Original (Bypass)` RMS levels match within `±0.5 dB`.
+3. Test at **30% (Low)**, **65% (Medium)**, and **90–100% (High)** Spatial Intensity, toggling the master switch ON/OFF every 8–10 seconds on the same musical phrase across Wired Headphones, Bluetooth Headphones, and Built-in Speaker.
+4. Confirm vocals stay centered without harshness or recession, instruments open naturally in width and depth without LFO movement, and switching to `Deep Space` retains its distinct atmospheric reverb character.
+
+### Host Native C++17 DSP Verification
+
+```bash
+./scripts/verify_native_dsp_host.sh
+```
+
+## 3D Surround V2 Binaural Upgrades
+
+- **Duplex-Theory Parametric Binaural HRTF:** Combines low-frequency contralateral head diffraction + Woodworth-compensated ITD (`Front ~0.35 ms`, `Rear ~0.58 ms`, `Side ~0.73 ms`) with 2-stage high-frequency head-shadow ILD (`+13..23 dB` HF/LF contrast) and Blauert/KEMAR angle-specific pinna spectral cues (`+10.2 dB` Front-vs-Rear `3.2k/1.05k` contrast).
+- **3-Way Musically-Aware Mid Protection:** Separates lead vocal formants (`300–2800 Hz`), percussive transients, and centered instruments so centered guitars/keys externalize naturally while vocals, bass, and kick stay clear and punchy.
+- **Binaural 4-Wall Externalization Micro-Room:** 4 HRTF-shaded early reflections (`9.4–21.1 ms`, ITD + head-shadow filtered, dry tail `< -120 dB`) plus click-free `15 ms` headphone↔speaker route crossfading.
+- **Multi-Direction Measured HRIR Architecture:** Up to 12 horizontal directions with separate L/R ear impulse responses, ITD-aligned circular directional interpolation, 4× unrolled double-history `FirConvolver` (256 taps), Blackman-windowed sinc sample-rate conversion (`MeasuredHrirLoader.resampleHrir`), and wait-free 3-slot triple-buffered RT handoff.

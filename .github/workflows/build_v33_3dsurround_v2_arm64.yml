@@ -1,0 +1,89 @@
+name: Build v33 3D Surround V2 APK (arm64)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'OfflineMusicPlayer_v33_3dsurround_v2/**'
+      - '.github/workflows/build_v33_3dsurround_v2_arm64.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential yasm nasm pkg-config zlib1g-dev
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK, NDK and CMake
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build FFmpeg + TagLib native deps (arm64-v8a only)
+        working-directory: OfflineMusicPlayer_v33_3dsurround_v2
+        run: |
+          chmod +x scripts/build_native_deps.sh
+          ./scripts/build_native_deps.sh arm64-v8a
+
+      - name: Create release signing keystore
+        run: |
+          keytool -genkeypair -v -keystore "$GITHUB_WORKSPACE/release.jks" \
+            -alias musicplayer -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass musicplayer123 -keypass musicplayer123 \
+            -dname "CN=Offline Music Player, OU=Mobile, O=Offline, L=Delhi, S=Delhi, C=IN"
+          echo "KEYSTORE_PATH=$GITHUB_WORKSPACE/release.jks" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Build signed release APK (arm64-v8a, R8 + resource shrink)
+        working-directory: OfflineMusicPlayer_v33_3dsurround_v2
+        run: |
+          gradle :app:assembleRelease \
+            -PrequireNativeDeps=ON \
+            -PtargetAbis=arm64-v8a \
+            -Pandroid.injected.signing.store.file="$KEYSTORE_PATH" \
+            -Pandroid.injected.signing.store.password=musicplayer123 \
+            -Pandroid.injected.signing.key.alias=musicplayer \
+            -Pandroid.injected.signing.key.password=musicplayer123 \
+            --stacktrace
+
+      - name: Collect APK and report size
+        run: |
+          mkdir -p dist
+          APK="$(find OfflineMusicPlayer_v33_3dsurround_v2/app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          cp "$APK" dist/OfflineMusicPlayer-v33-3dsurround-v2-arm64-release.apk
+          ls -lh dist
+          unzip -l dist/OfflineMusicPlayer-v33-3dsurround-v2-arm64-release.apk | tail -n 3
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OfflineMusicPlayer-v33-3dsurround-v2-release-apk
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14

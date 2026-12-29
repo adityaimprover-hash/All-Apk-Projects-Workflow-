@@ -81,7 +81,7 @@ class ProgressiveScanEngine(
         val metadataExtractTotalNs = AtomicLong(0L)
 
         val mediaStoreToEnrich = ArrayList<ScanCandidate>()
-        val seedBuffer = ArrayList<ScanEntity>(config.nextSeedBatchSize)
+        val seedBuffer = ArrayList<SongEntity>(config.nextSeedBatchSize)
         var currentSeedTarget = config.firstSeedBatchSize
 
         suspend fun flushSeedBuffer() {

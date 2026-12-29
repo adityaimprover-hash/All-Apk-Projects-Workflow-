@@ -305,7 +305,8 @@ class LibraryViewModel @Inject constructor(
             val prep = withContext(Dispatchers.IO) {
                 fileManager.createShareMultipleIntent(songs.map { it.contentUri to it.title })
             }
-            if (prep.intent != null) {
+            val shareIntent = prep.intent
+            if (shareIntent != null) {
                 if (prep.skippedCount > 0) {
                     _events.emit(
                         LibraryEvent.ShowMessage(
@@ -313,7 +314,7 @@ class LibraryViewModel @Inject constructor(
                         )
                     )
                 }
-                _events.emit(LibraryEvent.LaunchShareIntent(prep.intent))
+                _events.emit(LibraryEvent.LaunchShareIntent(shareIntent))
             } else {
                 _events.emit(LibraryEvent.ShowMessage("Selected audio files are unavailable or cannot be shared."))
             }
@@ -357,11 +358,12 @@ class LibraryViewModel @Inject constructor(
                 prep.deletedImmediatelyIds.forEach { playbackController.removeSongFromQueue(it) }
             }
 
-            if (prep.consentIntentSender != null && prep.pendingConsentIds.isNotEmpty()) {
+            val consentSender = prep.consentIntentSender
+            if (consentSender != null && prep.pendingConsentIds.isNotEmpty()) {
                 _events.emit(
                     LibraryEvent.RequestBatchDeleteConsent(
                         songIds = prep.pendingConsentIds,
-                        intentSender = prep.consentIntentSender
+                        intentSender = consentSender
                     )
                 )
             } else {

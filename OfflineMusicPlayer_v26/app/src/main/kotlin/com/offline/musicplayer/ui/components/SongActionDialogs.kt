@@ -111,7 +111,7 @@ fun DeleteSongsConfirmationDialog(
     val count = songs.size
     val dialogTitle = if (count == 1) "Delete Song" else "Delete $count Songs"
     val dialogBody = if (count == 1) {
-        "Permanently delete "${songs.first().title}" from device storage? Android will ask for your permission before modifying storage."
+        "Permanently delete \"${songs.first().title}\" from device storage? Android will ask for your permission before modifying storage."
     } else {
         "Permanently delete $count selected songs from device storage? Android will ask for your permission before modifying storage."
     }

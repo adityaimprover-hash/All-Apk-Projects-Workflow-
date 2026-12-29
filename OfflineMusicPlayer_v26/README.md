@@ -30,3 +30,4 @@ Lightweight, minimal, modular Android offline music player engineered around str
    ```bash
    gradle :core:audio:connectedDebugAndroidTest
    ```
+

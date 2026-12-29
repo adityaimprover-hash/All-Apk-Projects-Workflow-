@@ -312,13 +312,24 @@ Java_com_offline_musicplayer_core_metadata_TagLibMetadataReader_nativeReadFromFd
 #ifdef HAVE_TAGLIB2
     FdIOStream stream(fd, displayName);
     if (stream.isOpen()) {
-        TagLib::FileRef fileRef(&stream, true, TagLib::AudioProperties::Accurate);
+        // Use Fast header-based audio property reading to avoid linear full-file frame scans
+        // during bulk library indexing; incomplete entries fall back to FFmpeg libavformat probe.
+        TagLib::FileRef fileRef(&stream, true, TagLib::AudioProperties::Fast);
         readFromTagLibFileRef(fileRef, info);
     }
 #endif
 
 #ifdef HAVE_FFMPEG_PROBE
-    augmentWithFfmpegProbe(fd, info);
+    // Only run secondary libavformat probe when TagLib did not yield complete stream/tag metadata
+    // (e.g., AC3, EAC3, DTS, AMR, MKA, or VBR files without duration headers).
+    const bool needsFfmpegProbe =
+        info.durationMs <= 0 ||
+        info.sampleRateHz <= 0 ||
+        info.audioCodec.empty() ||
+        (info.title.empty() && info.artist.empty() && info.album.empty());
+    if (needsFfmpegProbe) {
+        augmentWithFfmpegProbe(fd, info);
+    }
 #endif
 
     return toJavaMetadata(env, info, fallbackTitle);

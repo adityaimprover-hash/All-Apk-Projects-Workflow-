@@ -13,7 +13,6 @@ set(TSF_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/prebuilt/third_party/tinysoundfont"
 add_library(music_audio_engine SHARED
     ffmpeg_decoder_jni.cpp
     midi_synth_jni.cpp
-    spatial_audio_jni.cpp
 )
 
 # Android 15 & Android 16 16 KB ELF page-size alignment compliance

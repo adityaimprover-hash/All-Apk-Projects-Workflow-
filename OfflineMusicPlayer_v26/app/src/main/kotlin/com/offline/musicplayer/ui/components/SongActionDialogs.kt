@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.offline.musicplayer.core.model.Playlist
 import com.offline.musicplayer.core.model.Song
@@ -102,17 +103,56 @@ fun DeleteSongConfirmationDialog(
 }
 
 @Composable
+fun DeleteSongsConfirmationDialog(
+    songs: List<Song>,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val count = songs.size
+    val dialogTitle = if (count == 1) "Delete Song" else "Delete $count Songs"
+    val dialogBody = if (count == 1) {
+        "Permanently delete "${songs.first().title}" from device storage? Android will ask for your permission before modifying storage."
+    } else {
+        "Permanently delete $count selected songs from device storage? Android will ask for your permission before modifying storage."
+    }
+
+    AlertDialog(
+        modifier = Modifier.testTag("bulk_delete_dialog"),
+        onDismissRequest = onDismiss,
+        title = { Text(dialogTitle) },
+        text = { Text(dialogBody) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("bulk_delete_confirm_button")
+            ) {
+                Text("Delete")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("bulk_delete_cancel_button")
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
 fun AddToPlaylistDialog(
     playlists: List<Playlist>,
     onSelectPlaylist: (Long) -> Unit,
     onCreateNewPlaylist: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    title: String = "Add to Playlist"
 ) {
     var newName by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add to Playlist") },
+        title = { Text(title) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 if (playlists.isEmpty()) {

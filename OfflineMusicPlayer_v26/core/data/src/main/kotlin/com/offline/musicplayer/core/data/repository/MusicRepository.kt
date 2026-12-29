@@ -1,6 +1,8 @@
 package com.offline.musicplayer.core.data.repository
 
 import android.net.Uri
+import com.offline.musicplayer.core.data.scanner.ScanPerformanceMetrics
+import com.offline.musicplayer.core.data.scanner.ScanProgress
 import com.offline.musicplayer.core.model.Album
 import com.offline.musicplayer.core.model.Artist
 import com.offline.musicplayer.core.model.MusicFolder
@@ -9,8 +11,12 @@ import com.offline.musicplayer.core.model.Song
 import com.offline.musicplayer.core.model.SortDirection
 import com.offline.musicplayer.core.model.SortOrder
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 interface MusicRepository {
+    val scanProgress: StateFlow<ScanProgress>
+    val lastScanMetrics: StateFlow<ScanPerformanceMetrics?>
+
     fun observeSongs(sortOrder: SortOrder, direction: SortDirection): Flow<List<Song>>
     fun searchSongs(query: String, sortOrder: SortOrder, direction: SortDirection): Flow<List<Song>>
     fun observeFavorites(): Flow<List<Song>>
@@ -26,10 +32,14 @@ interface MusicRepository {
     fun observeSongsByFolder(folderPath: String): Flow<List<Song>>
     fun observeSongsInPlaylist(playlistId: Long): Flow<List<Song>>
 
+    suspend fun needsLaunchScan(): Boolean
+    suspend fun scanLibraryIfNeeded(): Int
     suspend fun scanLibrary(): Int
     suspend fun toggleFavorite(songId: Long): Boolean
+    suspend fun setFavoriteForSongs(songIds: List<Long>, isFavorite: Boolean)
     suspend fun markSongPlayed(songId: Long)
     suspend fun removeSongRecord(songId: Long)
+    suspend fun removeSongRecords(songIds: List<Long>)
 
     suspend fun hideFolder(folderPath: String)
     suspend fun unhideFolder(folderPath: String)
@@ -38,5 +48,6 @@ interface MusicRepository {
     suspend fun createPlaylist(name: String): Long
     suspend fun deletePlaylist(playlistId: Long)
     suspend fun addSongToPlaylist(playlistId: Long, songId: Long)
+    suspend fun addSongsToPlaylist(playlistId: Long, songIds: List<Long>)
     suspend fun removeSongFromPlaylist(playlistId: Long, songId: Long)
 }

@@ -97,7 +97,8 @@ fun NowPlayingScreen(
     paletteProvider: ArtworkPaletteProvider = ArtworkPaletteExtractor,
     selectedTheme: PlayerTheme = PlayerTheme.MINIMAL,
     onOpenThemePicker: (() -> Unit)? = null,
-    isPreviewMode: Boolean = false
+    isPreviewMode: Boolean = false,
+    isInteractive: Boolean = true
 ) {
     val song = playbackState.currentSong
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
@@ -154,7 +155,8 @@ fun NowPlayingScreen(
                 onCycleRepeat = onCycleRepeat,
                 onToggleFavorite = onToggleFavorite,
                 onShowSongInfo = onShowSongInfo,
-                isPreviewMode = isPreviewMode
+                isPreviewMode = isPreviewMode,
+                isInteractive = isInteractive
             )
             PlayerTheme.IMMERSIVE_ARTWORK -> ImmersiveFullPlayerContent(
                 playbackState = playbackState,
@@ -170,7 +172,8 @@ fun NowPlayingScreen(
                 onCycleRepeat = onCycleRepeat,
                 onToggleFavorite = onToggleFavorite,
                 onShowSongInfo = onShowSongInfo,
-                isPreviewMode = isPreviewMode
+                isPreviewMode = isPreviewMode,
+                isInteractive = isInteractive
             )
             PlayerTheme.VINYL -> VinylPlayerContent(
                 playbackState = playbackState,
@@ -185,7 +188,8 @@ fun NowPlayingScreen(
                 onCycleRepeat = onCycleRepeat,
                 onToggleFavorite = onToggleFavorite,
                 onShowSongInfo = onShowSongInfo,
-                isPreviewMode = isPreviewMode
+                isPreviewMode = isPreviewMode,
+                isInteractive = isInteractive
             )
         }
     }
@@ -205,9 +209,11 @@ private fun MinimalNowPlayingContent(
     onCycleRepeat: () -> Unit,
     onToggleFavorite: (Song) -> Unit,
     onShowSongInfo: (Song) -> Unit,
-    isPreviewMode: Boolean
+    isPreviewMode: Boolean,
+    isInteractive: Boolean
 ) {
     val song = playbackState.currentSong
+    val controlsEnabled = isInteractive && !isPreviewMode
     var isDraggingSlider by remember { mutableStateOf(false) }
     var dragPositionMs by remember { mutableFloatStateOf(0f) }
 
@@ -223,7 +229,7 @@ private fun MinimalNowPlayingContent(
             ) {
                 IconButton(
                     onClick = onBack,
-                    enabled = !isPreviewMode,
+                    enabled = controlsEnabled,
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .testTag("now_playing_back_button")
@@ -251,7 +257,7 @@ private fun MinimalNowPlayingContent(
                     if (onOpenThemePicker != null) {
                         IconButton(
                             onClick = onOpenThemePicker,
-                            enabled = !isPreviewMode,
+                            enabled = controlsEnabled,
                             modifier = Modifier.testTag("now_playing_theme_picker_button")
                         ) {
                             Icon(Icons.Default.Checkroom, contentDescription = "Player theme")
@@ -260,7 +266,7 @@ private fun MinimalNowPlayingContent(
                     if (song != null) {
                         IconButton(
                             onClick = { onToggleFavorite(song) },
-                            enabled = !isPreviewMode
+                            enabled = controlsEnabled
                         ) {
                             Icon(
                                 imageVector = if (song.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -268,8 +274,13 @@ private fun MinimalNowPlayingContent(
                             )
                         }
                         IconButton(
-                            onClick = { onShowSongInfo(song) },
-                            enabled = !isPreviewMode
+                            onClick = {
+                                if (controlsEnabled) {
+                                    onShowSongInfo(song)
+                                }
+                            },
+                            enabled = controlsEnabled,
+                            modifier = Modifier.testTag("now_playing_info_button")
                         ) {
                             Icon(Icons.Default.Info, contentDescription = "Song Information")
                         }
@@ -428,13 +439,13 @@ private fun MinimalNowPlayingContent(
                     Slider(
                         value = sliderValue,
                         onValueChange = {
-                            if (!isPreviewMode) {
+                            if (controlsEnabled) {
                                 isDraggingSlider = true
                                 dragPositionMs = it
                             }
                         },
                         onValueChangeFinished = {
-                            if (!isPreviewMode) {
+                            if (controlsEnabled) {
                                 isDraggingSlider = false
                                 onSeek(dragPositionMs.toLong())
                             }
@@ -473,7 +484,7 @@ private fun MinimalNowPlayingContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onToggleShuffle, enabled = !isPreviewMode) {
+                    IconButton(onClick = onToggleShuffle, enabled = controlsEnabled) {
                         Icon(
                             imageVector = Icons.Default.Shuffle,
                             contentDescription = "Shuffle",
@@ -482,7 +493,7 @@ private fun MinimalNowPlayingContent(
                         )
                     }
 
-                    IconButton(onClick = onPrevious, enabled = !isPreviewMode) {
+                    IconButton(onClick = onPrevious, enabled = controlsEnabled) {
                         Icon(
                             imageVector = Icons.Default.SkipPrevious,
                             contentDescription = "Previous",
@@ -492,7 +503,7 @@ private fun MinimalNowPlayingContent(
 
                     FilledIconButton(
                         onClick = onPlayPause,
-                        enabled = !isPreviewMode,
+                        enabled = controlsEnabled,
                         modifier = Modifier
                             .size(64.dp)
                             .testTag("now_playing_play_pause")
@@ -504,7 +515,7 @@ private fun MinimalNowPlayingContent(
                         )
                     }
 
-                    IconButton(onClick = onNext, enabled = !isPreviewMode) {
+                    IconButton(onClick = onNext, enabled = controlsEnabled) {
                         Icon(
                             imageVector = Icons.Default.SkipNext,
                             contentDescription = "Next",
@@ -512,7 +523,7 @@ private fun MinimalNowPlayingContent(
                         )
                     }
 
-                    IconButton(onClick = onCycleRepeat, enabled = !isPreviewMode) {
+                    IconButton(onClick = onCycleRepeat, enabled = controlsEnabled) {
                         val icon = if (playbackState.repeatMode == RepeatMode.ONE) {
                             Icons.Default.RepeatOne
                         } else {

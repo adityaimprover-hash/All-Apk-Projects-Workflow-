@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SpatialAudio
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,8 +44,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onRescanLibrary: () -> Unit,
     onAddCustomFolder: () -> Unit,
-    onOpenDecoderDiagnostics: () -> Unit,
-    onOpenSpatialAudio: () -> Unit = {}
+    onOpenDecoderDiagnostics: () -> Unit
 ) {
     val layoutDirection = LocalLayoutDirection.current
 
@@ -97,14 +95,6 @@ fun SettingsScreen(
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             SectionHeader("Audio Engine & Diagnostics")
-
-            SettingsRowItem(
-                icon = Icons.Default.SpatialAudio,
-                title = "Spatial Audio",
-                subtitle = "Real-time 3D HRTF, virtual surround, stereo width, bass & crossfeed DSP",
-                showChevron = true,
-                onClick = onOpenSpatialAudio
-            )
 
             SettingsRowItem(
                 icon = Icons.Default.Build,

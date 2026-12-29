@@ -4,4 +4,3 @@
 -keep class com.offline.musicplayer.core.audio.decoder.NativeMidiDecoder { *; }
 
 -keep class com.offline.musicplayer.core.audio.decoder.SoundFontLoadStatus { *; }
--keep class com.offline.musicplayer.core.audio.spatial.NativeSpatialAudioDsp { *; }

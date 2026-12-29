@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.offline.musicplayer.core.data.local.entity.SongEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -129,11 +130,107 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE id = :songId LIMIT 1")
     suspend fun getSongById(songId: Long): SongEntity?
 
+    @Query("SELECT COUNT(*) FROM songs")
+    suspend fun getSongCount(): Int
+
+    @Query("SELECT COUNT(*) FROM songs WHERE dateModifiedSec = :sentinel")
+    suspend fun getPendingMetadataCount(sentinel: Long): Int
+
     @Query("SELECT id, contentUri, dateModifiedSec, fileSizeBytes, isFavorite, lastPlayedAtMs FROM songs")
     suspend fun getAllScanFingerprints(): List<SongScanFingerprint>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSongs(songs: List<SongEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSongsIgnore(songs: List<SongEntity>): List<Long>
+
+    @Query("""
+        UPDATE songs SET
+            filePath = :filePath,
+            folderPath = :folderPath,
+            folderName = :folderName,
+            title = :title,
+            artist = :artist,
+            album = :album,
+            albumArtist = :albumArtist,
+            genre = :genre,
+            year = :year,
+            trackNumber = :trackNumber,
+            discNumber = :discNumber,
+            composer = :composer,
+            durationMs = :durationMs,
+            bitrateKbps = :bitrateKbps,
+            sampleRateHz = :sampleRateHz,
+            audioCodec = :audioCodec,
+            artworkPath = :artworkPath,
+            dateAddedSec = :dateAddedSec,
+            dateModifiedSec = :dateModifiedSec,
+            fileSizeBytes = :fileSizeBytes
+        WHERE contentUri = :contentUri
+    """)
+    suspend fun updateSongMetadata(
+        contentUri: String,
+        filePath: String,
+        folderPath: String,
+        folderName: String,
+        title: String,
+        artist: String,
+        album: String,
+        albumArtist: String,
+        genre: String,
+        year: Int,
+        trackNumber: Int,
+        discNumber: String,
+        composer: String,
+        durationMs: Long,
+        bitrateKbps: Int,
+        sampleRateHz: Int,
+        audioCodec: String,
+        artworkPath: String?,
+        dateAddedSec: Long,
+        dateModifiedSec: Long,
+        fileSizeBytes: Long
+    )
+
+    /**
+     * Atomically inserts new songs and updates metadata on existing rows without ever
+     * overwriting user-mutated fields (isFavorite, lastPlayedAtMs) or disturbing
+     * playlist foreign references via SQLite DELETE+INSERT replacement.
+     */
+    @Transaction
+    suspend fun upsertSongsPreservingUserState(songs: List<SongEntity>) {
+        if (songs.isEmpty()) return
+        val rowIds = insertSongsIgnore(songs)
+        for (i in songs.indices) {
+            if (rowIds[i] == -1L) {
+                val s = songs[i]
+                updateSongMetadata(
+                    contentUri = s.contentUri,
+                    filePath = s.filePath,
+                    folderPath = s.folderPath,
+                    folderName = s.folderName,
+                    title = s.title,
+                    artist = s.artist,
+                    album = s.album,
+                    albumArtist = s.albumArtist,
+                    genre = s.genre,
+                    year = s.year,
+                    trackNumber = s.trackNumber,
+                    discNumber = s.discNumber,
+                    composer = s.composer,
+                    durationMs = s.durationMs,
+                    bitrateKbps = s.bitrateKbps,
+                    sampleRateHz = s.sampleRateHz,
+                    audioCodec = s.audioCodec,
+                    artworkPath = s.artworkPath,
+                    dateAddedSec = s.dateAddedSec,
+                    dateModifiedSec = s.dateModifiedSec,
+                    fileSizeBytes = s.fileSizeBytes
+                )
+            }
+        }
+    }
 
     @Query("DELETE FROM songs WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
@@ -143,6 +240,9 @@ interface SongDao {
 
     @Query("UPDATE songs SET isFavorite = NOT isFavorite WHERE id = :songId")
     suspend fun toggleFavorite(songId: Long)
+
+    @Query("UPDATE songs SET isFavorite = :isFavorite WHERE id IN (:songIds)")
+    suspend fun setFavoriteForIds(songIds: List<Long>, isFavorite: Boolean)
 
     @Query("UPDATE songs SET lastPlayedAtMs = :timestampMs WHERE id = :songId")
     suspend fun markPlayed(songId: Long, timestampMs: Long)

@@ -1,5 +1,6 @@
 package com.offline.musicplayer.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -37,17 +38,22 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.DropdownMenu
@@ -143,13 +149,41 @@ fun LibraryHomeScreen(
     onShowSongInfo: (Song) -> Unit,
     onShareSong: (Song) -> Unit,
     onDeleteSong: (Song) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onAddSongsToPlaylist: (List<Song>) -> Unit = {},
+    onSetSongsFavorite: (List<Song>, Boolean) -> Unit = { _, _ -> },
+    onShareSongs: (List<Song>) -> Unit = {},
+    onDeleteSongs: (List<Song>) -> Unit = {}
 ) {
     // Final 4-tab primary navigation order: 0 = Songs, 1 = Playlists, 2 = Albums, 3 = Folders
     val tabs = listOf("Songs", "Playlists", "Albums", "Folders")
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchActive by remember { mutableStateOf(false) }
+    var selectedSongIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val isSelectionMode = selectedSongIds.isNotEmpty()
+    val selectedSongs = remember(songs, selectedSongIds) {
+        SongSelectionLogic.resolveSelectedSongs(songs, selectedSongIds)
+    }
     val layoutDirection = LocalLayoutDirection.current
+
+    LaunchedEffect(songs) {
+        if (selectedSongIds.isNotEmpty()) {
+            val pruned = SongSelectionLogic.pruneSelection(selectedSongIds, songs)
+            if (pruned != selectedSongIds) {
+                selectedSongIds = pruned
+            }
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != 0 && selectedSongIds.isNotEmpty()) {
+            selectedSongIds = SongSelectionLogic.clearSelection()
+        }
+    }
+
+    BackHandler(enabled = isSelectionMode) {
+        selectedSongIds = SongSelectionLogic.clearSelection()
+    }
     val refreshRotation = remember { Animatable(0f) }
 
     LaunchedEffect(isScanning) {
@@ -206,8 +240,28 @@ fun LibraryHomeScreen(
             TopAppBar(
                 modifier = Modifier.testTag("library_top_bar"),
                 windowInsets = AppWindowInsets.topBar,
+                navigationIcon = {
+                    if (isSelectionMode) {
+                        IconButton(
+                            onClick = { selectedSongIds = SongSelectionLogic.clearSelection() },
+                            modifier = Modifier.testTag("library_selection_clear_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Clear selection"
+                            )
+                        }
+                    }
+                },
                 title = {
-                    if (searchActive) {
+                    if (isSelectionMode) {
+                        Text(
+                            text = "${selectedSongs.size} selected",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("library_selection_count")
+                        )
+                    } else if (searchActive) {
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = onSearchQueryChange,
@@ -220,32 +274,44 @@ fun LibraryHomeScreen(
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = onRescan,
-                        enabled = !isScanning,
-                        modifier = Modifier
-                            .semantics {
-                                refreshAnimating = isScanning
-                                refreshRotationDegrees = ((refreshRotation.value % 360f) + 360f) % 360f
-                            }
-                            .testTag("library_refresh_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = if (isScanning) "Scanning music library" else "Rescan storage",
+                    if (isSelectionMode) {
+                        IconButton(
+                            onClick = { selectedSongIds = SongSelectionLogic.selectAll(songs) },
+                            modifier = Modifier.testTag("library_selection_select_all_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SelectAll,
+                                contentDescription = "Select all"
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = onRescan,
+                            enabled = !isScanning,
                             modifier = Modifier
-                                .graphicsLayer {
-                                    rotationZ = refreshRotation.value
+                                .semantics {
+                                    refreshAnimating = isScanning
+                                    refreshRotationDegrees = ((refreshRotation.value % 360f) + 360f) % 360f
                                 }
-                                .testTag("library_refresh_icon")
-                        )
-                    }
+                                .testTag("library_refresh_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = if (isScanning) "Scanning music library" else "Rescan storage",
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        rotationZ = refreshRotation.value
+                                    }
+                                    .testTag("library_refresh_icon")
+                            )
+                        }
 
-                    IconButton(
-                        onClick = onOpenSettings,
-                        modifier = Modifier.testTag("library_settings_button")
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("library_settings_button")
+                        ) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings")
+                        }
                     }
                 }
             )
@@ -268,31 +334,108 @@ fun LibraryHomeScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 // Intentional responsive vertical space below TopAppBar hosting the relocated Search action
                 // horizontally centered between TopAppBar's Refresh and Settings icons.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(navigationTopSpacing)
-                        .padding(end = 28.dp)
-                        .testTag("library_navigation_top_spacer"),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (searchActive) {
-                                onSearchQueryChange("")
-                                searchActive = false
-                            } else {
-                                searchActive = true
-                                selectedTab = 0
-                            }
-                        },
-                        modifier = Modifier.testTag("library_search_button")
+                if (isSelectionMode) {
+                    val addToFavorites = SongSelectionLogic.shouldAddToFavorites(selectedSongs)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(navigationTopSpacing)
+                            .padding(horizontal = 8.dp)
+                            .testTag("library_selection_action_bar"),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (searchActive) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription = if (searchActive) "Close search" else "Search",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        IconButton(
+                            onClick = {
+                                if (selectedSongs.isNotEmpty()) {
+                                    val snapshot = selectedSongs
+                                    selectedSongIds = SongSelectionLogic.clearSelection()
+                                    onAddSongsToPlaylist(snapshot)
+                                }
+                            },
+                            modifier = Modifier.testTag("library_selection_playlist_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                contentDescription = "Add selected to playlist"
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                if (selectedSongs.isNotEmpty()) {
+                                    val snapshot = selectedSongs
+                                    selectedSongIds = SongSelectionLogic.clearSelection()
+                                    onSetSongsFavorite(snapshot, addToFavorites)
+                                }
+                            },
+                            modifier = Modifier.testTag("library_selection_favorite_button")
+                        ) {
+                            Icon(
+                                imageVector = if (addToFavorites) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
+                                contentDescription = if (addToFavorites) "Add selected to favorites" else "Remove selected from favorites",
+                                tint = if (addToFavorites) MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                if (selectedSongs.isNotEmpty()) {
+                                    val snapshot = selectedSongs
+                                    selectedSongIds = SongSelectionLogic.clearSelection()
+                                    onShareSongs(snapshot)
+                                }
+                            },
+                            modifier = Modifier.testTag("library_selection_share_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = "Share selected"
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                if (selectedSongs.isNotEmpty()) {
+                                    onDeleteSongs(selectedSongs)
+                                }
+                            },
+                            modifier = Modifier.testTag("library_selection_delete_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Delete selected"
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(navigationTopSpacing)
+                            .padding(end = 28.dp)
+                            .testTag("library_navigation_top_spacer"),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (searchActive) {
+                                    onSearchQueryChange("")
+                                    searchActive = false
+                                } else {
+                                    searchActive = true
+                                    selectedTab = 0
+                                }
+                            },
+                            modifier = Modifier.testTag("library_search_button")
+                        ) {
+                            Icon(
+                                imageVector = if (searchActive) Icons.Default.Close else Icons.Default.Search,
+                                contentDescription = if (searchActive) "Close search" else "Search",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
@@ -446,6 +589,7 @@ fun LibraryHomeScreen(
                                 SongsTabContent(
                                     songs = songs,
                                     currentSongId = currentSongId,
+                                    isScanning = isScanning,
                                     sortOrder = sortOrder,
                                     sortDirection = sortDirection,
                                     onSelectSort = onSelectSort,
@@ -455,7 +599,15 @@ fun LibraryHomeScreen(
                                     onAddToPlaylist = onAddToPlaylist,
                                     onShowSongInfo = onShowSongInfo,
                                     onShareSong = onShareSong,
-                                    onDeleteSong = onDeleteSong
+                                    onDeleteSong = onDeleteSong,
+                                    isSelectionMode = isSelectionMode,
+                                    selectedSongIds = selectedSongIds,
+                                    onStartSelection = { songId ->
+                                        selectedSongIds = SongSelectionLogic.startSelection(selectedSongIds, songId)
+                                    },
+                                    onToggleSelection = { songId ->
+                                        selectedSongIds = SongSelectionLogic.toggleSelection(selectedSongIds, songId)
+                                    }
                                 )
                             }
                             1 -> Box(
@@ -509,6 +661,7 @@ fun LibraryHomeScreen(
 private fun SongsTabContent(
     songs: List<Song>,
     currentSongId: Long?,
+    isScanning: Boolean,
     sortOrder: SortOrder,
     sortDirection: SortDirection,
     onSelectSort: (SortOrder) -> Unit,
@@ -518,7 +671,11 @@ private fun SongsTabContent(
     onAddToPlaylist: (Song) -> Unit,
     onShowSongInfo: (Song) -> Unit,
     onShareSong: (Song) -> Unit,
-    onDeleteSong: (Song) -> Unit
+    onDeleteSong: (Song) -> Unit,
+    isSelectionMode: Boolean,
+    selectedSongIds: Set<Long>,
+    onStartSelection: (Long) -> Unit,
+    onToggleSelection: (Long) -> Unit
 ) {
     var sortMenuOpen by remember { mutableStateOf(false) }
 
@@ -574,7 +731,7 @@ private fun SongsTabContent(
                     .padding(bottom = bottomContentPadding),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No songs found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (isScanning) "Scanning music library…" else "No songs found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(
@@ -585,10 +742,26 @@ private fun SongsTabContent(
                 contentPadding = PaddingValues(bottom = bottomContentPadding)
             ) {
                 itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                    val isSelected = song.id in selectedSongIds
                     SongListItem(
                         song = song,
                         isCurrentSong = song.id == currentSongId,
-                        onClick = { onPlaySongs(songs, index) },
+                        onClick = {
+                            if (isSelectionMode) {
+                                onToggleSelection(song.id)
+                            } else {
+                                onPlaySongs(songs, index)
+                            }
+                        },
+                        onLongClick = {
+                            if (isSelectionMode) {
+                                onToggleSelection(song.id)
+                            } else {
+                                onStartSelection(song.id)
+                            }
+                        },
+                        isSelectionMode = isSelectionMode,
+                        isSelected = isSelected,
                         onToggleFavorite = { onToggleFavorite(song) },
                         onAddToPlaylist = { onAddToPlaylist(song) },
                         onShowInfo = { onShowSongInfo(song) },

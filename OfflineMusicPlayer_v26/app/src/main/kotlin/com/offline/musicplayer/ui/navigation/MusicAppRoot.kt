@@ -8,6 +8,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -37,6 +45,7 @@ import com.offline.musicplayer.core.model.Song
 import com.offline.musicplayer.ui.components.AddToPlaylistDialog
 import com.offline.musicplayer.ui.components.CreatePlaylistDialog
 import com.offline.musicplayer.ui.components.DeleteSongConfirmationDialog
+import com.offline.musicplayer.ui.components.DeleteSongsConfirmationDialog
 import com.offline.musicplayer.ui.components.MiniPlayerBar
 import com.offline.musicplayer.ui.components.SongInfoDialog
 import com.offline.musicplayer.ui.screens.CollectionDetailScreen
@@ -46,14 +55,12 @@ import com.offline.musicplayer.ui.screens.NowPlayingScreen
 import com.offline.musicplayer.ui.screens.PlayerThemePickerScreen
 import com.offline.musicplayer.ui.screens.PermissionScreen
 import com.offline.musicplayer.ui.screens.SettingsScreen
-import com.offline.musicplayer.ui.screens.SpatialAudioScreen
 import com.offline.musicplayer.ui.theme.AppWindowInsets
 import com.offline.musicplayer.ui.theme.PlayerThemeViewModel
 import com.offline.musicplayer.ui.viewmodel.DecoderDiagnosticsViewModel
 import com.offline.musicplayer.ui.viewmodel.LibraryEvent
 import com.offline.musicplayer.ui.viewmodel.LibraryViewModel
 import com.offline.musicplayer.ui.viewmodel.PlaybackViewModel
-import com.offline.musicplayer.ui.viewmodel.SpatialAudioViewModel
 
 @Composable
 fun MusicAppRoot(
@@ -88,14 +95,11 @@ fun MusicAppRoot(
     ) { grants ->
         hasAudioPermission = grants[requiredAudioPermission] == true ||
             ContextCompat.checkSelfPermission(context, requiredAudioPermission) == PackageManager.PERMISSION_GRANTED
-        if (hasAudioPermission) {
-            libraryViewModel.scanLibrary(silent = true)
-        }
     }
 
     LaunchedEffect(hasAudioPermission) {
         if (hasAudioPermission) {
-            libraryViewModel.scanLibrary(silent = true)
+            libraryViewModel.scanLibraryOnLaunch()
         }
     }
 
@@ -125,17 +129,25 @@ fun MusicAppRoot(
 
     var infoDialogSong by remember { mutableStateOf<Song?>(null) }
     var deleteDialogSong by remember { mutableStateOf<Song?>(null) }
+    var deleteDialogSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var addToPlaylistSong by remember { mutableStateOf<Song?>(null) }
+    var addToPlaylistSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var pendingDeleteSongId by remember { mutableStateOf<Long?>(null) }
+    var pendingDeleteSongIds by remember { mutableStateOf<List<Long>>(emptyList()) }
 
     val deleteConsentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
         val songId = pendingDeleteSongId
+        val songIds = pendingDeleteSongIds
         pendingDeleteSongId = null
-        if (result.resultCode == Activity.RESULT_OK && songId != null) {
-            libraryViewModel.onSongDeletedConfirmed(songId)
+        pendingDeleteSongIds = emptyList()
+        if (result.resultCode == Activity.RESULT_OK) {
+            when {
+                songIds.isNotEmpty() -> libraryViewModel.onSongsDeletedConfirmed(songIds)
+                songId != null -> libraryViewModel.onSongDeletedConfirmed(songId)
+            }
         }
     }
 
@@ -152,11 +164,21 @@ fun MusicAppRoot(
             when (event) {
                 is LibraryEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
                 is LibraryEvent.RequestDeleteConsent -> {
+                    pendingDeleteSongIds = emptyList()
                     pendingDeleteSongId = event.songId
                     deleteConsentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
                 }
+                is LibraryEvent.RequestBatchDeleteConsent -> {
+                    pendingDeleteSongId = null
+                    pendingDeleteSongIds = event.songIds
+                    deleteConsentLauncher.launch(IntentSenderRequest.Builder(event.intentSender).build())
+                }
                 is LibraryEvent.LaunchShareIntent -> {
-                    context.startActivity(event.intent)
+                    try {
+                        context.startActivity(event.intent)
+                    } catch (_: Exception) {
+                        snackbarHostState.showSnackbar("Unable to share selected audio files.")
+                    }
                 }
             }
         }
@@ -171,11 +193,22 @@ fun MusicAppRoot(
     }
 
     val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentEntryId = backStackEntry?.id
     val currentRoute = backStackEntry?.destination?.route
     val showMiniPlayer = currentRoute != "now_playing" &&
         currentRoute != "player_themes" &&
         currentRoute != "settings/decoder_diagnostics" &&
         playbackState.currentSong != null
+
+    // Clear transient modal song dialogs whenever the active navigation destination changes
+    // so stale dialog state can never linger or reopen on another screen.
+    LaunchedEffect(currentEntryId) {
+        infoDialogSong = null
+        deleteDialogSong = null
+        deleteDialogSongs = emptyList()
+        addToPlaylistSong = null
+        addToPlaylistSongs = emptyList()
+    }
 
     Scaffold(
         contentWindowInsets = AppWindowInsets.rootScaffold,
@@ -189,7 +222,14 @@ fun MusicAppRoot(
             if (showMiniPlayer) {
                 MiniPlayerBar(
                     playbackState = playbackState,
-                    onOpenNowPlaying = { navController.navigate("now_playing") },
+                    onOpenNowPlaying = {
+                        if (currentRoute != "now_playing") {
+                            navController.navigate("now_playing") {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    onPrevious = playbackViewModel::previous,
                     onPlayPause = playbackViewModel::togglePlayPause,
                     onNext = playbackViewModel::next
                 )
@@ -202,8 +242,16 @@ fun MusicAppRoot(
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
         ) {
-            NavHost(navController = navController, startDestination = "home") {
-                composable("home") {
+            NavHost(
+                navController = navController,
+                startDestination = "home",
+                enterTransition = { AppNavTransitions.enterTransition() },
+                exitTransition = { AppNavTransitions.exitTransition() },
+                popEnterTransition = { AppNavTransitions.popEnterTransition() },
+                popExitTransition = { AppNavTransitions.popExitTransition() }
+            ) {
+                composable("home") { entry ->
+                    val isHomeActive = entry.rememberIsActiveDestination(currentEntryId)
                     LibraryHomeScreen(
                         songs = songs,
                         albums = albums,
@@ -237,10 +285,44 @@ fun MusicAppRoot(
                         onDeletePlaylist = libraryViewModel::deletePlaylist,
                         onToggleFavorite = libraryViewModel::toggleFavorite,
                         onAddToPlaylist = { addToPlaylistSong = it },
-                        onShowSongInfo = { infoDialogSong = it },
+                        onShowSongInfo = { song ->
+                            if (isHomeActive) {
+                                infoDialogSong = song
+                            }
+                        },
                         onShareSong = libraryViewModel::shareSong,
-                        onDeleteSong = { deleteDialogSong = it },
-                        onOpenSettings = { navController.navigate("settings") }
+                        onDeleteSong = { song ->
+                            if (isHomeActive) {
+                                deleteDialogSong = song
+                            }
+                        },
+                        onOpenSettings = {
+                            if (isHomeActive) {
+                                navController.navigate("settings") {
+                                    launchSingleTop = true
+                                }
+                            }
+                        },
+                        onAddSongsToPlaylist = { selected ->
+                            if (isHomeActive && selected.isNotEmpty()) {
+                                addToPlaylistSongs = selected
+                            }
+                        },
+                        onSetSongsFavorite = { selected, isFavorite ->
+                            if (isHomeActive && selected.isNotEmpty()) {
+                                libraryViewModel.setFavoriteForSongs(selected, isFavorite)
+                            }
+                        },
+                        onShareSongs = { selected ->
+                            if (isHomeActive && selected.isNotEmpty()) {
+                                libraryViewModel.shareSongs(selected)
+                            }
+                        },
+                        onDeleteSongs = { selected ->
+                            if (isHomeActive && selected.isNotEmpty()) {
+                                deleteDialogSongs = selected
+                            }
+                        }
                     )
                 }
 
@@ -262,7 +344,7 @@ fun MusicAppRoot(
                         onPlaySongs = playbackViewModel::playSongs,
                         onToggleFavorite = libraryViewModel::toggleFavorite,
                         onAddToPlaylist = { addToPlaylistSong = it },
-                        onShowInfo = { infoDialogSong = it },
+                        onShowInfo = { song -> if (entry.id == currentEntryId && entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) infoDialogSong = song },
                         onShare = libraryViewModel::shareSong,
                         onDelete = { deleteDialogSong = it }
                     )
@@ -286,7 +368,7 @@ fun MusicAppRoot(
                         onPlaySongs = playbackViewModel::playSongs,
                         onToggleFavorite = libraryViewModel::toggleFavorite,
                         onAddToPlaylist = { addToPlaylistSong = it },
-                        onShowInfo = { infoDialogSong = it },
+                        onShowInfo = { song -> if (entry.id == currentEntryId && entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) infoDialogSong = song },
                         onShare = libraryViewModel::shareSong,
                         onDelete = { deleteDialogSong = it }
                     )
@@ -314,7 +396,7 @@ fun MusicAppRoot(
                         onPlaySongs = playbackViewModel::playSongs,
                         onToggleFavorite = libraryViewModel::toggleFavorite,
                         onAddToPlaylist = { addToPlaylistSong = it },
-                        onShowInfo = { infoDialogSong = it },
+                        onShowInfo = { song -> if (entry.id == currentEntryId && entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) infoDialogSong = song },
                         onShare = libraryViewModel::shareSong,
                         onDelete = { deleteDialogSong = it }
                     )
@@ -342,7 +424,7 @@ fun MusicAppRoot(
                         onPlaySongs = playbackViewModel::playSongs,
                         onToggleFavorite = libraryViewModel::toggleFavorite,
                         onAddToPlaylist = { addToPlaylistSong = it },
-                        onShowInfo = { infoDialogSong = it },
+                        onShowInfo = { song -> if (entry.id == currentEntryId && entry.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) infoDialogSong = song },
                         onShare = libraryViewModel::shareSong,
                         onDelete = { deleteDialogSong = it },
                         onRemoveFromPlaylist = { song ->
@@ -359,43 +441,7 @@ fun MusicAppRoot(
                         onAddCustomFolder = { folderPickerLauncher.launch(null) },
                         onOpenDecoderDiagnostics = {
                             navController.navigate("settings/decoder_diagnostics")
-                        },
-                        onOpenSpatialAudio = {
-                            navController.navigate("settings/spatial_audio")
                         }
-                    )
-                }
-
-                composable("settings/spatial_audio") {
-                    val spatialViewModel: SpatialAudioViewModel = hiltViewModel()
-                    val spatialConfig by spatialViewModel.config.collectAsStateWithLifecycle()
-                    val outputRoute by spatialViewModel.outputRoute.collectAsStateWithLifecycle()
-                    val nativeActive by spatialViewModel.nativeEngineActive.collectAsStateWithLifecycle()
-                    val spatialDiagnostics by spatialViewModel.diagnostics.collectAsStateWithLifecycle()
-                    val abResults by spatialViewModel.abResults.collectAsStateWithLifecycle()
-                    val isRunningAb by spatialViewModel.isRunningAbTest.collectAsStateWithLifecycle()
-
-                    SpatialAudioScreen(
-                        config = spatialConfig,
-                        outputRoute = outputRoute,
-                        nativeEngineActive = nativeActive,
-                        onBack = { navController.popBackStack() },
-                        onToggleEnabled = spatialViewModel::setEnabled,
-                        onSelectMode = spatialViewModel::selectMode,
-                        onSpatialIntensityChange = spatialViewModel::setSpatialIntensity,
-                        onStereoWidthChange = spatialViewModel::setStereoWidth,
-                        onSurroundDepthChange = spatialViewModel::setSurroundDepth,
-                        onFrontRearPositionChange = spatialViewModel::setFrontRearPosition,
-                        onRoomSizeChange = spatialViewModel::setRoomSize,
-                        onEarlyReflectionChange = spatialViewModel::setEarlyReflection,
-                        onBassEnhancementChange = spatialViewModel::setBassEnhancement,
-                        onCrossfeedChange = spatialViewModel::setCrossfeed,
-                        onSelectPreset = spatialViewModel::applyPreset,
-                        onResetToDefault = spatialViewModel::resetToDefault,
-                        diagnostics = spatialDiagnostics,
-                        abResults = abResults,
-                        isRunningAbTest = isRunningAb,
-                        onRunAbSelfTest = spatialViewModel::runAbSelfTest
                     )
                 }
 
@@ -414,10 +460,15 @@ fun MusicAppRoot(
                     )
                 }
 
-                composable("now_playing") {
+                composable("now_playing") { entry ->
+                    val isNowPlayingActive = entry.rememberIsActiveDestination(currentEntryId)
                     NowPlayingScreen(
                         playbackState = playbackState,
-                        onBack = { navController.popBackStack() },
+                        onBack = {
+                            if (isNowPlayingActive) {
+                                navController.popBackStack()
+                            }
+                        },
                         onPlayPause = playbackViewModel::togglePlayPause,
                         onNext = playbackViewModel::next,
                         onPrevious = playbackViewModel::previous,
@@ -425,9 +476,20 @@ fun MusicAppRoot(
                         onToggleShuffle = playbackViewModel::toggleShuffle,
                         onCycleRepeat = playbackViewModel::cycleRepeatMode,
                         onToggleFavorite = libraryViewModel::toggleFavorite,
-                        onShowSongInfo = { infoDialogSong = it },
+                        onShowSongInfo = { song ->
+                            if (isNowPlayingActive) {
+                                infoDialogSong = song
+                            }
+                        },
                         selectedTheme = selectedPlayerTheme,
-                        onOpenThemePicker = { navController.navigate("player_themes") }
+                        onOpenThemePicker = {
+                            if (isNowPlayingActive) {
+                                navController.navigate("player_themes") {
+                                    launchSingleTop = true
+                                }
+                            }
+                        },
+                        isInteractive = isNowPlayingActive
                     )
                 }
 
@@ -461,6 +523,18 @@ fun MusicAppRoot(
         )
     }
 
+    if (deleteDialogSongs.isNotEmpty()) {
+        val toDelete = deleteDialogSongs
+        DeleteSongsConfirmationDialog(
+            songs = toDelete,
+            onConfirm = {
+                deleteDialogSongs = emptyList()
+                libraryViewModel.confirmDeleteSongs(toDelete)
+            },
+            onDismiss = { deleteDialogSongs = emptyList() }
+        )
+    }
+
     addToPlaylistSong?.let { song ->
         AddToPlaylistDialog(
             playlists = playlists,
@@ -475,6 +549,23 @@ fun MusicAppRoot(
         )
     }
 
+    if (addToPlaylistSongs.isNotEmpty()) {
+        val toAdd = addToPlaylistSongs
+        val title = if (toAdd.size == 1) "Add to Playlist" else "Add ${toAdd.size} Songs to Playlist"
+        AddToPlaylistDialog(
+            playlists = playlists,
+            onSelectPlaylist = { playlistId ->
+                libraryViewModel.addSongsToPlaylist(playlistId, toAdd.map { it.id })
+                addToPlaylistSongs = emptyList()
+            },
+            onCreateNewPlaylist = { name ->
+                libraryViewModel.createPlaylist(name)
+            },
+            onDismiss = { addToPlaylistSongs = emptyList() },
+            title = title
+        )
+    }
+
     if (showCreatePlaylistDialog) {
         CreatePlaylistDialog(
             onConfirm = { name ->
@@ -484,4 +575,36 @@ fun MusicAppRoot(
             onDismiss = { showCreatePlaylistDialog = false }
         )
     }
+}
+
+internal object AppNavTransitions {
+    fun enterTransition(): EnterTransition = fadeIn(animationSpec = tween(180))
+    fun exitTransition(): ExitTransition = ExitTransition.None
+    fun popEnterTransition(): EnterTransition = EnterTransition.None
+    fun popExitTransition(): ExitTransition = ExitTransition.None
+}
+
+internal fun shouldAcceptDestinationAction(
+    isResumed: Boolean,
+    entryId: String,
+    currentEntryId: String?
+): Boolean = isResumed && currentEntryId != null && entryId == currentEntryId
+
+@Composable
+private fun NavBackStackEntry.rememberIsActiveDestination(currentEntryId: String?): Boolean {
+    var isResumed by remember(this) {
+        mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(this) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isResumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return shouldAcceptDestinationAction(
+        isResumed = isResumed,
+        entryId = id,
+        currentEntryId = currentEntryId
+    )
 }

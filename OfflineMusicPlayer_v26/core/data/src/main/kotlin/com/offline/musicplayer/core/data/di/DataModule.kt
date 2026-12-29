@@ -2,6 +2,7 @@ package com.offline.musicplayer.core.data.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import com.offline.musicplayer.core.data.local.MusicDatabase
 import com.offline.musicplayer.core.data.local.dao.FolderDao
 import com.offline.musicplayer.core.data.local.dao.PlaylistDao
@@ -27,7 +28,10 @@ object DatabaseModule {
             context,
             MusicDatabase::class.java,
             "offline_music_player.db"
-        ).fallbackToDestructiveMigration().build()
+        )
+            .setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+            .fallbackToDestructiveMigration()
+            .build()
     }
 
     @Provides

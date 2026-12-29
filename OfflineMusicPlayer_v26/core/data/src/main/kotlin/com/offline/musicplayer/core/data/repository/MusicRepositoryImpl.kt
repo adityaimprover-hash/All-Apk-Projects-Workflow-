@@ -10,6 +10,8 @@ import com.offline.musicplayer.core.data.local.entity.PlaylistEntity
 import com.offline.musicplayer.core.data.local.entity.PlaylistSongCrossRef
 import com.offline.musicplayer.core.data.mapper.toDomain
 import com.offline.musicplayer.core.data.scanner.MusicLibraryScanner
+import com.offline.musicplayer.core.data.scanner.ScanPerformanceMetrics
+import com.offline.musicplayer.core.data.scanner.ScanProgress
 import com.offline.musicplayer.core.model.Album
 import com.offline.musicplayer.core.model.Artist
 import com.offline.musicplayer.core.model.MusicFolder
@@ -17,7 +19,11 @@ import com.offline.musicplayer.core.model.Playlist
 import com.offline.musicplayer.core.model.Song
 import com.offline.musicplayer.core.model.SortDirection
 import com.offline.musicplayer.core.model.SortOrder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,10 +36,14 @@ class MusicRepositoryImpl @Inject constructor(
     private val scanner: MusicLibraryScanner
 ) : MusicRepository {
 
+    override val scanProgress: StateFlow<ScanProgress> = scanner.scanProgress
+    override val lastScanMetrics: StateFlow<ScanPerformanceMetrics?> = scanner.lastScanMetrics
+
     override fun observeSongs(sortOrder: SortOrder, direction: SortDirection): Flow<List<Song>> {
-        return songDao.observeAllVisibleSongs().map { rows ->
-            sortSongs(rows.map { it.toDomain() }, sortOrder, direction)
-        }
+        return songDao.observeAllVisibleSongs()
+            .conflate()
+            .map { rows -> sortSongs(rows.map { it.toDomain() }, sortOrder, direction) }
+            .flowOn(Dispatchers.Default)
     }
 
     override fun searchSongs(
@@ -44,43 +54,81 @@ class MusicRepositoryImpl @Inject constructor(
         val trimmed = query.trim()
         val source = if (trimmed.isEmpty()) songDao.observeAllVisibleSongs()
         else songDao.searchVisibleSongs(trimmed)
-        return source.map { rows ->
-            sortSongs(rows.map { it.toDomain() }, sortOrder, direction)
-        }
+        return source
+            .conflate()
+            .map { rows -> sortSongs(rows.map { it.toDomain() }, sortOrder, direction) }
+            .flowOn(Dispatchers.Default)
     }
 
     override fun observeFavorites(): Flow<List<Song>> =
-        songDao.observeFavorites().map { list -> list.map { it.toDomain() } }
+        songDao.observeFavorites()
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeRecentlyAdded(): Flow<List<Song>> =
-        songDao.observeRecentlyAdded().map { list -> list.map { it.toDomain() } }
+        songDao.observeRecentlyAdded()
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeRecentlyPlayed(): Flow<List<Song>> =
-        songDao.observeRecentlyPlayed().map { list -> list.map { it.toDomain() } }
+        songDao.observeRecentlyPlayed()
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeAlbums(): Flow<List<Album>> =
-        songDao.observeAlbums().map { list -> list.map { it.toDomain() } }
+        songDao.observeAlbums()
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeArtists(): Flow<List<Artist>> =
-        songDao.observeArtists().map { list -> list.map { it.toDomain() } }
+        songDao.observeArtists()
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeFolders(): Flow<List<MusicFolder>> =
-        folderDao.observeAllFolders().map { list -> list.map { it.toDomain() } }
+        folderDao.observeAllFolders()
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observePlaylists(): Flow<List<Playlist>> =
-        playlistDao.observePlaylists().map { list -> list.map { it.toDomain() } }
+        playlistDao.observePlaylists()
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeSongsByAlbum(albumName: String): Flow<List<Song>> =
-        songDao.observeSongsByAlbum(albumName).map { list -> list.map { it.toDomain() } }
+        songDao.observeSongsByAlbum(albumName)
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeSongsByArtist(artistName: String): Flow<List<Song>> =
-        songDao.observeSongsByArtist(artistName).map { list -> list.map { it.toDomain() } }
+        songDao.observeSongsByArtist(artistName)
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeSongsByFolder(folderPath: String): Flow<List<Song>> =
-        songDao.observeSongsByFolder(folderPath).map { list -> list.map { it.toDomain() } }
+        songDao.observeSongsByFolder(folderPath)
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeSongsInPlaylist(playlistId: Long): Flow<List<Song>> =
-        playlistDao.observeSongsInPlaylist(playlistId).map { list -> list.map { it.toDomain() } }
+        playlistDao.observeSongsInPlaylist(playlistId)
+            .conflate()
+            .map { list -> list.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
+
+    override suspend fun needsLaunchScan(): Boolean = scanner.needsLaunchScan()
+
+    override suspend fun scanLibraryIfNeeded(): Int = scanner.scanLibraryIfNeeded()
 
     override suspend fun scanLibrary(): Int = scanner.scanLibrary()
 
@@ -89,12 +137,26 @@ class MusicRepositoryImpl @Inject constructor(
         return songDao.getSongById(songId)?.isFavorite ?: false
     }
 
+    override suspend fun setFavoriteForSongs(songIds: List<Long>, isFavorite: Boolean) {
+        if (songIds.isEmpty()) return
+        songIds.distinct().chunked(500).forEach { batch ->
+            songDao.setFavoriteForIds(batch, isFavorite)
+        }
+    }
+
     override suspend fun markSongPlayed(songId: Long) {
         songDao.markPlayed(songId, System.currentTimeMillis())
     }
 
     override suspend fun removeSongRecord(songId: Long) {
         songDao.deleteById(songId)
+    }
+
+    override suspend fun removeSongRecords(songIds: List<Long>) {
+        if (songIds.isEmpty()) return
+        songIds.distinct().chunked(500).forEach { batch ->
+            songDao.deleteByIds(batch)
+        }
     }
 
     override suspend fun hideFolder(folderPath: String) {
@@ -132,6 +194,11 @@ class MusicRepositoryImpl @Inject constructor(
         playlistDao.addSongToPlaylist(PlaylistSongCrossRef(playlistId, songId, order))
     }
 
+    override suspend fun addSongsToPlaylist(playlistId: Long, songIds: List<Long>) {
+        if (songIds.isEmpty()) return
+        playlistDao.addSongsToPlaylistOrdered(playlistId, songIds)
+    }
+
     override suspend fun removeSongFromPlaylist(playlistId: Long, songId: Long) {
         playlistDao.removeSongFromPlaylist(playlistId, songId)
     }
@@ -139,10 +206,14 @@ class MusicRepositoryImpl @Inject constructor(
     companion object {
         fun sortSongs(songs: List<Song>, order: SortOrder, direction: SortDirection): List<Song> {
             val comparator: Comparator<Song> = when (order) {
-                SortOrder.TITLE -> compareBy { it.title.lowercase() }
-                SortOrder.ARTIST -> compareBy<Song> { it.displayArtist.lowercase() }.thenBy { it.title.lowercase() }
-                SortOrder.ALBUM -> compareBy<Song> { it.displayAlbum.lowercase() }.thenBy { it.trackNumber }.thenBy { it.title.lowercase() }
-                SortOrder.DURATION -> compareBy<Song> { it.durationMs }.thenBy { it.title.lowercase() }
+                SortOrder.TITLE -> compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.title }
+                SortOrder.ARTIST -> compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.displayArtist }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                SortOrder.ALBUM -> compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.displayAlbum }
+                    .thenBy { it.trackNumber }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+                SortOrder.DURATION -> compareBy<Song> { it.durationMs }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
             }
             return if (direction == SortDirection.ASC) songs.sortedWith(comparator)
             else songs.sortedWith(comparator.reversed())

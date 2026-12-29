@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.offline.musicplayer.core.audio.controller.PlaybackController
 import com.offline.musicplayer.core.data.repository.MusicRepository
+import com.offline.musicplayer.core.data.scanner.ScanProgress
 import com.offline.musicplayer.core.data.storage.DeletePreparationResult
 import com.offline.musicplayer.core.data.storage.SongFileManager
 import com.offline.musicplayer.core.model.Album
@@ -20,6 +21,7 @@ import com.offline.musicplayer.core.model.SortDirection
 import com.offline.musicplayer.core.model.SortOrder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,12 +35,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 sealed interface LibraryEvent {
     data class ShowMessage(val message: String) : LibraryEvent
     data class RequestDeleteConsent(
         val songId: Long,
+        val intentSender: android.content.IntentSender
+    ) : LibraryEvent
+    data class RequestBatchDeleteConsent(
+        val songIds: List<Long>,
         val intentSender: android.content.IntentSender
     ) : LibraryEvent
     data class LaunchShareIntent(val intent: Intent) : LibraryEvent
@@ -67,6 +74,10 @@ class LibraryViewModel @Inject constructor(
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    val scanProgress: StateFlow<ScanProgress> = repository.scanProgress
+
+    private var hasCheckedLaunchScan = false
 
     private val _showHiddenFolders = MutableStateFlow(false)
     val showHiddenFolders: StateFlow<Boolean> = _showHiddenFolders.asStateFlow()
@@ -136,6 +147,29 @@ class LibraryViewModel @Inject constructor(
         _showHiddenFolders.value = !_showHiddenFolders.value
     }
 
+    /**
+     * Launch-time library check:
+     * - First install (or interrupted scan): immediately starts progressive scanning so
+     *   first songs appear as fast as possible while remaining tracks enrich in background.
+     * - Subsequent launches: displays Room library immediately and skips rescanning when
+     *   storage has not changed, avoiding refresh flicker and wasted I/O.
+     */
+    fun scanLibraryOnLaunch() {
+        if (hasCheckedLaunchScan || _isScanning.value) return
+        hasCheckedLaunchScan = true
+        viewModelScope.launch {
+            try {
+                if (!repository.needsLaunchScan()) return@launch
+                _isScanning.value = true
+                repository.scanLibrary()
+            } catch (e: Exception) {
+                _events.emit(LibraryEvent.ShowMessage("Scan failed: ${e.message}"))
+            } finally {
+                _isScanning.value = false
+            }
+        }
+    }
+
     fun scanLibrary(silent: Boolean = false) {
         if (_isScanning.value) return
         viewModelScope.launch {
@@ -196,6 +230,24 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun setFavoriteForSongs(songs: List<Song>, isFavorite: Boolean) {
+        val uniqueIds = songs.map { it.id }.distinct()
+        if (uniqueIds.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                repository.setFavoriteForSongs(uniqueIds, isFavorite)
+                uniqueIds.forEach { songId ->
+                    playbackController.updateSongFavoriteInQueue(songId, isFavorite)
+                }
+                val label = if (uniqueIds.size == 1) "1 song" else "${uniqueIds.size} songs"
+                val msg = if (isFavorite) "Added $label to Favorites." else "Removed $label from Favorites."
+                _events.emit(LibraryEvent.ShowMessage(msg))
+            } catch (e: Exception) {
+                _events.emit(LibraryEvent.ShowMessage("Could not update favorites: ${e.message}"))
+            }
+        }
+    }
+
     fun createPlaylist(name: String) {
         viewModelScope.launch {
             val clean = name.trim()
@@ -219,6 +271,20 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun addSongsToPlaylist(playlistId: Long, songIds: List<Long>) {
+        val uniqueIds = songIds.distinct()
+        if (uniqueIds.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                repository.addSongsToPlaylist(playlistId, uniqueIds)
+                val label = if (uniqueIds.size == 1) "1 song" else "${uniqueIds.size} songs"
+                _events.emit(LibraryEvent.ShowMessage("Added $label to playlist."))
+            } catch (e: Exception) {
+                _events.emit(LibraryEvent.ShowMessage("Could not add songs to playlist: ${e.message}"))
+            }
+        }
+    }
+
     fun removeSongFromPlaylist(playlistId: Long, songId: Long) {
         viewModelScope.launch {
             repository.removeSongFromPlaylist(playlistId, songId)
@@ -230,6 +296,27 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch {
             val intent = fileManager.createShareIntent(song.contentUri, song.title)
             _events.emit(LibraryEvent.LaunchShareIntent(intent))
+        }
+    }
+
+    fun shareSongs(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        viewModelScope.launch {
+            val prep = withContext(Dispatchers.IO) {
+                fileManager.createShareMultipleIntent(songs.map { it.contentUri to it.title })
+            }
+            if (prep.intent != null) {
+                if (prep.skippedCount > 0) {
+                    _events.emit(
+                        LibraryEvent.ShowMessage(
+                            "Sharing ${prep.sharedCount} songs (${prep.skippedCount} unavailable skipped)."
+                        )
+                    )
+                }
+                _events.emit(LibraryEvent.LaunchShareIntent(prep.intent))
+            } else {
+                _events.emit(LibraryEvent.ShowMessage("Selected audio files are unavailable or cannot be shared."))
+            }
         }
     }
 
@@ -252,11 +339,62 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Called ONLY after the user confirms bulk deletion in the in-app confirmation dialog.
+     */
+    fun confirmDeleteSongs(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        if (songs.size == 1) {
+            confirmDeleteSong(songs.first())
+            return
+        }
+        viewModelScope.launch {
+            val prep = withContext(Dispatchers.IO) {
+                fileManager.prepareBatchDelete(songs.map { it.id to it.contentUri })
+            }
+            if (prep.deletedImmediatelyIds.isNotEmpty()) {
+                repository.removeSongRecords(prep.deletedImmediatelyIds)
+                prep.deletedImmediatelyIds.forEach { playbackController.removeSongFromQueue(it) }
+            }
+
+            if (prep.consentIntentSender != null && prep.pendingConsentIds.isNotEmpty()) {
+                _events.emit(
+                    LibraryEvent.RequestBatchDeleteConsent(
+                        songIds = prep.pendingConsentIds,
+                        intentSender = prep.consentIntentSender
+                    )
+                )
+            } else {
+                val deletedCount = prep.deletedImmediatelyIds.size
+                val msg = when {
+                    deletedCount > 0 && prep.failedCount > 0 ->
+                        "Deleted $deletedCount songs; ${prep.failedCount} could not be deleted."
+                    deletedCount > 0 ->
+                        if (deletedCount == 1) "1 song deleted." else "$deletedCount songs deleted."
+                    else ->
+                        prep.failureMessage ?: "Selected songs could not be deleted."
+                }
+                _events.emit(LibraryEvent.ShowMessage(msg))
+            }
+        }
+    }
+
     fun onSongDeletedConfirmed(songId: Long) {
         viewModelScope.launch {
             repository.removeSongRecord(songId)
             playbackController.removeSongFromQueue(songId)
             _events.emit(LibraryEvent.ShowMessage("Song deleted."))
+        }
+    }
+
+    fun onSongsDeletedConfirmed(songIds: List<Long>) {
+        val uniqueIds = songIds.distinct()
+        if (uniqueIds.isEmpty()) return
+        viewModelScope.launch {
+            repository.removeSongRecords(uniqueIds)
+            uniqueIds.forEach { playbackController.removeSongFromQueue(it) }
+            val msg = if (uniqueIds.size == 1) "1 song deleted." else "${uniqueIds.size} songs deleted."
+            _events.emit(LibraryEvent.ShowMessage(msg))
         }
     }
 

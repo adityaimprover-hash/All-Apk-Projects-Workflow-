@@ -100,9 +100,11 @@ fun ImmersiveFullPlayerContent(
     onCycleRepeat: () -> Unit,
     onToggleFavorite: (Song) -> Unit,
     onShowSongInfo: (Song) -> Unit,
-    isPreviewMode: Boolean = false
+    isPreviewMode: Boolean = false,
+    isInteractive: Boolean = true
 ) {
     val song = playbackState.currentSong
+    val controlsEnabled = isInteractive && !isPreviewMode
     var isDraggingSlider by remember { mutableStateOf(false) }
     var dragPositionMs by remember { mutableFloatStateOf(0f) }
 
@@ -150,7 +152,7 @@ fun ImmersiveFullPlayerContent(
 
         // Full-bleed artwork or missing-artwork vertical gradient fallback (LD3/R1;->h)
         var cumulativeDragX by remember(song?.id) { mutableFloatStateOf(0f) }
-        val swipeModifier = if (isPreviewMode) {
+        val swipeModifier = if (!controlsEnabled) {
             Modifier.fillMaxSize()
         } else {
             Modifier
@@ -247,7 +249,7 @@ fun ImmersiveFullPlayerContent(
             ) {
                 IconButton(
                     onClick = onBack,
-                    enabled = !isPreviewMode,
+                    enabled = controlsEnabled,
                     modifier = Modifier.testTag("now_playing_back_button")
                 ) {
                     Icon(
@@ -266,7 +268,7 @@ fun ImmersiveFullPlayerContent(
                     if (onOpenThemePicker != null) {
                         IconButton(
                             onClick = onOpenThemePicker,
-                            enabled = !isPreviewMode,
+                            enabled = controlsEnabled,
                             modifier = Modifier.testTag("now_playing_theme_picker_button")
                         ) {
                             Icon(
@@ -279,7 +281,7 @@ fun ImmersiveFullPlayerContent(
                     if (song != null) {
                         IconButton(
                             onClick = { onToggleFavorite(song) },
-                            enabled = !isPreviewMode,
+                            enabled = controlsEnabled,
                             modifier = Modifier.testTag("now_playing_favorite_button")
                         ) {
                             Icon(
@@ -289,8 +291,12 @@ fun ImmersiveFullPlayerContent(
                             )
                         }
                         IconButton(
-                            onClick = { onShowSongInfo(song) },
-                            enabled = !isPreviewMode,
+                            onClick = {
+                                if (controlsEnabled) {
+                                    onShowSongInfo(song)
+                                }
+                            },
+                            enabled = controlsEnabled,
                             modifier = Modifier.testTag("now_playing_info_button")
                         ) {
                             Icon(
@@ -391,13 +397,13 @@ fun ImmersiveFullPlayerContent(
                 Slider(
                     value = sliderValue,
                     onValueChange = {
-                        if (!isPreviewMode) {
+                        if (controlsEnabled) {
                             isDraggingSlider = true
                             dragPositionMs = it
                         }
                     },
                     onValueChangeFinished = {
-                        if (!isPreviewMode) {
+                        if (controlsEnabled) {
                             isDraggingSlider = false
                             onSeek(dragPositionMs.toLong())
                         }
@@ -451,7 +457,7 @@ fun ImmersiveFullPlayerContent(
             ) {
                 IconButton(
                     onClick = onToggleShuffle,
-                    enabled = !isPreviewMode,
+                    enabled = controlsEnabled,
                     modifier = Modifier.testTag("now_playing_shuffle")
                 ) {
                     Icon(
@@ -463,7 +469,7 @@ fun ImmersiveFullPlayerContent(
 
                 IconButton(
                     onClick = onPrevious,
-                    enabled = !isPreviewMode,
+                    enabled = controlsEnabled,
                     modifier = Modifier.testTag("now_playing_previous")
                 ) {
                     Icon(
@@ -476,7 +482,7 @@ fun ImmersiveFullPlayerContent(
 
                 FilledIconButton(
                     onClick = onPlayPause,
-                    enabled = !isPreviewMode,
+                    enabled = controlsEnabled,
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = Color.White,
@@ -497,7 +503,7 @@ fun ImmersiveFullPlayerContent(
 
                 IconButton(
                     onClick = onNext,
-                    enabled = !isPreviewMode,
+                    enabled = controlsEnabled,
                     modifier = Modifier.testTag("now_playing_next")
                 ) {
                     Icon(
@@ -510,7 +516,7 @@ fun ImmersiveFullPlayerContent(
 
                 IconButton(
                     onClick = onCycleRepeat,
-                    enabled = !isPreviewMode,
+                    enabled = controlsEnabled,
                     modifier = Modifier.testTag("now_playing_repeat")
                 ) {
                     val icon = if (playbackState.repeatMode == RepeatMode.ONE) {
@@ -547,9 +553,11 @@ fun VinylPlayerContent(
     onCycleRepeat: () -> Unit,
     onToggleFavorite: (Song) -> Unit,
     onShowSongInfo: (Song) -> Unit,
-    isPreviewMode: Boolean = false
+    isPreviewMode: Boolean = false,
+    isInteractive: Boolean = true
 ) {
     val song = playbackState.currentSong
+    val controlsEnabled = isInteractive && !isPreviewMode
     var isDraggingSlider by remember { mutableStateOf(false) }
     var dragPositionMs by remember { mutableFloatStateOf(0f) }
 
@@ -613,7 +621,7 @@ fun VinylPlayerContent(
             ) {
                 IconButton(
                     onClick = onBack,
-                    enabled = !isPreviewMode,
+                    enabled = controlsEnabled,
                     modifier = Modifier.testTag("now_playing_back_button")
                 ) {
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Back", tint = primaryText)
@@ -622,7 +630,7 @@ fun VinylPlayerContent(
                 if (onOpenThemePicker != null) {
                     IconButton(
                         onClick = onOpenThemePicker,
-                        enabled = !isPreviewMode,
+                        enabled = controlsEnabled,
                         modifier = Modifier.testTag("now_playing_theme_picker_button")
                     ) {
                         Icon(Icons.Default.Checkroom, contentDescription = "Player theme", tint = primaryText)
@@ -631,7 +639,7 @@ fun VinylPlayerContent(
                 if (song != null) {
                     IconButton(
                         onClick = { onToggleFavorite(song) },
-                        enabled = !isPreviewMode
+                        enabled = controlsEnabled
                     ) {
                         Icon(
                             imageVector = if (song.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -640,8 +648,13 @@ fun VinylPlayerContent(
                         )
                     }
                     IconButton(
-                        onClick = { onShowSongInfo(song) },
-                        enabled = !isPreviewMode
+                        onClick = {
+                            if (controlsEnabled) {
+                                onShowSongInfo(song)
+                            }
+                        },
+                        enabled = controlsEnabled,
+                        modifier = Modifier.testTag("now_playing_info_button")
                     ) {
                         Icon(Icons.Default.Info, contentDescription = "Song Information", tint = primaryText)
                     }
@@ -780,13 +793,13 @@ fun VinylPlayerContent(
             Slider(
                 value = sliderValue,
                 onValueChange = {
-                    if (!isPreviewMode) {
+                    if (controlsEnabled) {
                         isDraggingSlider = true
                         dragPositionMs = it
                     }
                 },
                 onValueChangeFinished = {
-                    if (!isPreviewMode) {
+                    if (controlsEnabled) {
                         isDraggingSlider = false
                         onSeek(dragPositionMs.toLong())
                     }
@@ -816,19 +829,19 @@ fun VinylPlayerContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onToggleShuffle, enabled = !isPreviewMode) {
+                IconButton(onClick = onToggleShuffle, enabled = controlsEnabled) {
                     Icon(
                         imageVector = Icons.Default.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (playbackState.shuffleEnabled) palette.vibrant else secondaryText
                     )
                 }
-                IconButton(onClick = onPrevious, enabled = !isPreviewMode) {
+                IconButton(onClick = onPrevious, enabled = controlsEnabled) {
                     Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = primaryText, modifier = Modifier.size(34.dp))
                 }
                 FilledIconButton(
                     onClick = onPlayPause,
-                    enabled = !isPreviewMode,
+                    enabled = controlsEnabled,
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = palette.vibrant,
@@ -846,10 +859,10 @@ fun VinylPlayerContent(
                         modifier = Modifier.size(32.dp)
                     )
                 }
-                IconButton(onClick = onNext, enabled = !isPreviewMode) {
+                IconButton(onClick = onNext, enabled = controlsEnabled) {
                     Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = primaryText, modifier = Modifier.size(34.dp))
                 }
-                IconButton(onClick = onCycleRepeat, enabled = !isPreviewMode) {
+                IconButton(onClick = onCycleRepeat, enabled = controlsEnabled) {
                     val icon = if (playbackState.repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
                     Icon(
                         imageVector = icon,

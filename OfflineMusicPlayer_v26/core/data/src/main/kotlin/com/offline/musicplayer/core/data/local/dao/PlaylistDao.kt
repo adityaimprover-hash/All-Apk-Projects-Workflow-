@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.offline.musicplayer.core.data.local.entity.PlaylistEntity
 import com.offline.musicplayer.core.data.local.entity.PlaylistSongCrossRef
 import com.offline.musicplayer.core.data.local.entity.SongEntity
@@ -57,6 +58,23 @@ interface PlaylistDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun addSongToPlaylist(ref: PlaylistSongCrossRef)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addSongsToPlaylist(refs: List<PlaylistSongCrossRef>)
+
+    @Transaction
+    suspend fun addSongsToPlaylistOrdered(playlistId: Long, songIds: List<Long>) {
+        if (songIds.isEmpty()) return
+        val startOrder = nextSortOrder(playlistId)
+        val refs = songIds.distinct().mapIndexed { offset, songId ->
+            PlaylistSongCrossRef(
+                playlistId = playlistId,
+                songId = songId,
+                sortOrder = startOrder + offset
+            )
+        }
+        addSongsToPlaylist(refs)
+    }
 
     @Query("DELETE FROM playlist_songs WHERE playlistId = :playlistId AND songId = :songId")
     suspend fun removeSongFromPlaylist(playlistId: Long, songId: Long)

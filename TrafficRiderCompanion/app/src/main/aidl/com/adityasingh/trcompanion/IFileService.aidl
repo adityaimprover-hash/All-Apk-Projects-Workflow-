@@ -15,7 +15,7 @@ interface IFileService {
     String stat(String path) = 3;
     long fileLength(String path) = 4;
     byte[] readChunk(String path, long offset, int length) = 5;
-    void writeChunk(String path, long offset, byte[] data) = 6;
+    void writeChunk(String path, long offset, in byte[] data) = 6;
     boolean deletePath(String path) = 7;
     boolean copyPath(String src, String dst) = 8;
     boolean makeDirectories(String path) = 9;

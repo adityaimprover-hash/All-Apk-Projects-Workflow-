@@ -1,0 +1,23 @@
+SADIE II Database — Subject D1 (Neumann KU100 Dummy Head) Measured HRIR Dataset
+================================================================================
+
+Copyright 2018, University of York.
+Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE-2.0.txt).
+
+Official Source:
+  https://www.york.ac.uk/sadie-project/database.html
+  AudioLab, Department of Electronic Engineering, University of York, United Kingdom
+  Contact: gavin.kearney@york.ac.uk
+
+Required Academic Citation:
+  Armstrong, C., Thresh, L., Murphy, D., & Kearney, G. (2018).
+  A Perceptual Evaluation of Individual and Non-Individual HRTFs:
+  A Case Study of the SADIE II Database. Applied Sciences, 8(11), 2029.
+  DOI: https://doi.org/10.3390/app8112029
+
+Modification Notice (Apache-2.0 Section 4(b)):
+  Original SOFA file: D1_48K_24bit_256tap_FIR_SOFA.sofa (from D1_HRIR_SOFA.zip,
+  MD5=4850c1eb8e63e2d4f605edcdb4d5c883).
+  Converted deterministically without altering, downsampling, truncating, or reducing
+  any measurement points (8802 positions x 2 receivers x 256 taps @ 48000 Hz)
+  into runtime binary format sadie_d1.bin (Float64->Float32 max abs diff = 0.000e+00).

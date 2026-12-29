@@ -1,0 +1,210 @@
+name: Build & Verify v33 3D Surround V3.2.1 Natural 3D (debug APK, 3 ABI)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d/**'
+      - '.github/workflows/build_v33_3dsurround_v3_2_1_natural3d.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    name: Native tests, Kotlin unit tests, 3-ABI debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential yasm nasm pkg-config zlib1g-dev
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK, NDK and CMake
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build FFmpeg + TagLib native deps (arm64-v8a, armeabi-v7a, x86_64)
+        working-directory: OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d
+        run: |
+          chmod +x scripts/build_native_deps.sh
+          ./scripts/build_native_deps.sh arm64-v8a armeabi-v7a x86_64
+
+      - name: Native C++17 DSP self-tests (spatial audio + sound effects + SADIE D1)
+        working-directory: OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d
+        run: |
+          chmod +x scripts/verify_native_dsp_host.sh
+          ./scripts/verify_native_dsp_host.sh
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Kotlin unit tests (SpatialAudioDspTest, SoundEffectsDspTest)
+        working-directory: OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d
+        run: |
+          gradle :core:audio:testDebugUnitTest \
+            --tests "com.offline.musicplayer.core.audio.SpatialAudioDspTest" \
+            --tests "com.offline.musicplayer.core.audio.SoundEffectsDspTest" \
+            -PrequireNativeDeps=ON \
+            -PtargetAbis=arm64-v8a,armeabi-v7a,x86_64 \
+            --stacktrace
+
+      - name: Assemble debug APK (3 ABIs, strict native deps)
+        working-directory: OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d
+        run: |
+          gradle :app:assembleDebug \
+            -PrequireNativeDeps=ON \
+            -PtargetAbis=arm64-v8a,armeabi-v7a,x86_64 \
+            --stacktrace
+
+      - name: Verify debug APK (identity, ABIs, native libs, SADIE D1 asset, licences)
+        working-directory: OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "${APK_PATH}"
+          ls -lh "${APK_PATH}"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          AAPT2="${SDK_ROOT}/build-tools/35.0.0/aapt2"
+          BADGING="$("${AAPT2}" dump badging "${APK_PATH}")"
+          echo "${BADGING}" | head -n 5
+          echo "${BADGING}" | grep -q "package: name='com.offline.musicplayer'"
+          echo "${BADGING}" | grep -q "versionCode='33'"
+          echo "${BADGING}" | grep -q "versionName='33.0'"
+
+          APK_LIST="$(unzip -l "${APK_PATH}")"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            echo "${APK_LIST}" | grep -q "lib/${abi}/libmusic_audio_engine.so"
+            echo "${APK_LIST}" | grep -q "lib/${abi}/libmusic_metadata.so"
+          done
+          echo "${APK_LIST}" | grep -q "assets/hrir/sadie_d1.bin"
+          echo "${APK_LIST}" | grep -q "assets/hrir/DATASET_ATTRIBUTION.txt"
+          echo "${APK_LIST}" | grep -q "assets/hrir/LICENSE-APACHE-2.0.txt"
+          echo "${APK_LIST}" | grep -q "assets/hrir/sadie_d1_metadata.json"
+          echo "${APK_LIST}" | grep -q "assets/soundfont/gm_compact.sf2"
+          echo "[PASS] Verified V3.2.1 debug APK: 3 ABIs, native .so binaries, SADIE II D1 HRIR asset + attribution."
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: OfflineMusicPlayer-v33-3dsurround-v3_2_1-natural3d-debug-apk
+          path: OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unit test + native DSP reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OfflineMusicPlayer-v33-3dsurround-v3_2_1-natural3d-test-reports
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d/build/native-dsp-reports/
+            OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d/core/audio/build/reports/tests/testDebugUnitTest/
+            OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d/core/audio/build/test-results/testDebugUnitTest/
+
+  instrumentation:
+    name: Emulator instrumentation (native/Kotlin parity + SADIE II D1 runtime)
+    needs: verify-and-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install native build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential yasm nasm pkg-config zlib1g-dev
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK, NDK and CMake
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build FFmpeg + TagLib native deps (arm64-v8a, armeabi-v7a, x86_64)
+        working-directory: OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d
+        run: |
+          chmod +x scripts/build_native_deps.sh
+          ./scripts/build_native_deps.sh arm64-v8a armeabi-v7a x86_64
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Enable KVM acceleration for Android Emulator
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+          else
+            echo "WARNING: /dev/kvm not available; emulator will attempt software acceleration."
+          fi
+
+      - name: Run core:audio instrumentation tests (parity + SADIE II D1 runtime)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -euo pipefail
+            cd "${GITHUB_WORKSPACE}/OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d"
+            gradle :core:audio:connectedDebugAndroidTest \
+              -PrequireNativeDeps=ON \
+              -PtargetAbis=arm64-v8a,armeabi-v7a,x86_64 \
+              "-Pandroid.testInstrumentationRunnerArguments.class=com.offline.musicplayer.core.audio.SpatialAudioParityInstrumentationTest,com.offline.musicplayer.core.audio.SoundEffectsParityInstrumentationTest" \
+              --stacktrace
+            grep -rq "com.offline.musicplayer.core.audio.SpatialAudioParityInstrumentationTest" core/audio/build/outputs/androidTest-results/connected/
+            grep -rq "com.offline.musicplayer.core.audio.SoundEffectsParityInstrumentationTest" core/audio/build/outputs/androidTest-results/connected/
+            echo "[PASS] Instrumentation parity tests executed on emulator."
+
+      - name: Upload instrumentation test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OfflineMusicPlayer-v33-3dsurround-v3_2_1-natural3d-instrumentation-reports
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d/core/audio/build/reports/androidTests/connected/
+            OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d/core/audio/build/outputs/androidTest-results/connected/

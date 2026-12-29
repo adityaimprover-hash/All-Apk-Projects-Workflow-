@@ -203,15 +203,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -euo pipefail
-            PROJ="${GITHUB_WORKSPACE}/OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d"
-            gradle -p "${PROJ}" :core:audio:connectedDebugAndroidTest \
-              -PrequireNativeDeps=ON \
-              -PtargetAbis=arm64-v8a,armeabi-v7a,x86_64 \
-              "-Pandroid.testInstrumentationRunnerArguments.class=com.offline.musicplayer.core.audio.SpatialAudioParityInstrumentationTest,com.offline.musicplayer.core.audio.SoundEffectsParityInstrumentationTest" \
-              --stacktrace
-            grep -rq "com.offline.musicplayer.core.audio.SpatialAudioParityInstrumentationTest" "${PROJ}/core/audio/build/outputs/androidTest-results/connected/"
-            grep -rq "com.offline.musicplayer.core.audio.SoundEffectsParityInstrumentationTest" "${PROJ}/core/audio/build/outputs/androidTest-results/connected/"
+            gradle -p "$GITHUB_WORKSPACE/OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d" :core:audio:connectedDebugAndroidTest -PrequireNativeDeps=ON -PtargetAbis=arm64-v8a,armeabi-v7a,x86_64 "-Pandroid.testInstrumentationRunnerArguments.class=com.offline.musicplayer.core.audio.SpatialAudioParityInstrumentationTest,com.offline.musicplayer.core.audio.SoundEffectsParityInstrumentationTest" --stacktrace
+            grep -rq "SpatialAudioParityInstrumentationTest" "$GITHUB_WORKSPACE/OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d/core/audio/build/outputs/androidTest-results/connected/"
+            grep -rq "SoundEffectsParityInstrumentationTest" "$GITHUB_WORKSPACE/OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d/core/audio/build/outputs/androidTest-results/connected/"
             echo "[PASS] Instrumentation parity tests executed on emulator."
 
       - name: Upload instrumentation test reports

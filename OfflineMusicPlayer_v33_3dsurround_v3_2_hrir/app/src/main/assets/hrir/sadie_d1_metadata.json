@@ -1,0 +1,71 @@
+{
+  "azimuthRangeDeg": [
+    0.0,
+    359.0
+  ],
+  "binaryFile": "sadie_d1.bin",
+  "binaryFormat": "SDHR v1 (little-endian IEEE 754 Float32)",
+  "binaryMd5": "4139d6d832448d461c2eb1492b9469d4",
+  "binarySha256": "be9842393523f2175812174d2867b3417a3e2046ea04b5ee8cf8519e548a454b",
+  "binarySizeBytes": 18132184,
+  "coordinateConvention": "AES69 SOFA spherical (degree, degree, metre): az=0 front, az=+90 left, az=270 right, el=+90 up",
+  "databaseName": "SADIE II",
+  "datasetName": "SADIE II D1",
+  "datasetType": "Measured",
+  "elevationRangeDeg": [
+    -90.0,
+    90.0
+  ],
+  "float64ToFloat32MaxAbsError": 0.0,
+  "license": "Apache-2.0",
+  "licenseNotice": "Copyright 2018, University of York, Licensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0 Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.",
+  "listenerUp": [
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "listenerView": [
+    [
+      1.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "measurementCount": 8802,
+  "officialArchive": "D1_HRIR_SOFA.zip",
+  "officialArchiveMd5": "4850c1eb8e63e2d4f605edcdb4d5c883",
+  "officialArchiveSha256": "366321fa78f211bacc0ec6bea96701625b196a5db54ec16748b0eab0b9705f75",
+  "officialSourceUrl": "https://www.york.ac.uk/sadie-project/database.html",
+  "payloadCrc32Hex": "746fe787",
+  "payloadSha256": "998d8bcde19975b4662ffbbfb0a05a763daa80ba805f9460abaddde10c77b79e",
+  "radiusMeters": 1.2000000476837158,
+  "receiverCount": 2,
+  "receiverMapping": {
+    "0": "Left Ear (ReceiverPosition y=+0.09 m)",
+    "1": "Right Ear (ReceiverPosition y=-0.09 m)"
+  },
+  "receiverPositionsMeters": [
+    [
+      0.0,
+      0.09,
+      0.0
+    ],
+    [
+      0.0,
+      -0.09,
+      0.0
+    ]
+  ],
+  "referenceDoi": "https://doi.org/10.3390/app8112029",
+  "sampleRateHz": 48000,
+  "sofaConventions": "SimpleFreeFieldHRIR",
+  "sofaVersion": "2.1",
+  "sourceSofaFile": "D1_48K_24bit_256tap_FIR_SOFA.sofa",
+  "sourceSofaMd5": "3f35de94c36d585755eef204b3ad0a56",
+  "sourceSofaSha256": "9af7cb19531e52fb7ae8ec92621e6ab62b1d5fe584b3742be36699a0ddb0ccd4",
+  "subject": "D1 (Neumann KU100 dummy head)",
+  "tapCount": 256,
+  "uniqueElevationCount": 24
+}

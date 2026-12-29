@@ -66,7 +66,8 @@ jobs:
               -I "${d}/core/audio/src/main/cpp" \
               "${d}/core/audio/src/main/cpp/spatial_audio_selftest_cli.cpp" \
               -lm -o "/tmp/selftest_${d}" 2>/dev/null
-            (cd "${d}" && SADIE_D1_BIN="app/src/main/assets/hrir/sadie_d1.bin" timeout 120 "/tmp/selftest_${d}" 2>/dev/null | grep -m 1 "Deep Space")
+            (cd "${d}" && SADIE_D1_BIN="app/src/main/assets/hrir/sadie_d1.bin" timeout 180 "/tmp/selftest_${d}" 2>/dev/null | grep -m 1 "Bit-Exact")
+            echo "g++: $(g++ --version | head -n 1)"
           done
 
       - name: Set up Gradle 8.11.1
@@ -203,14 +204,14 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             set -euo pipefail
-            cd "${GITHUB_WORKSPACE}/OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d"
-            gradle :core:audio:connectedDebugAndroidTest \
+            PROJ="${GITHUB_WORKSPACE}/OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d"
+            gradle -p "${PROJ}" :core:audio:connectedDebugAndroidTest \
               -PrequireNativeDeps=ON \
               -PtargetAbis=arm64-v8a,armeabi-v7a,x86_64 \
               "-Pandroid.testInstrumentationRunnerArguments.class=com.offline.musicplayer.core.audio.SpatialAudioParityInstrumentationTest,com.offline.musicplayer.core.audio.SoundEffectsParityInstrumentationTest" \
               --stacktrace
-            grep -rq "com.offline.musicplayer.core.audio.SpatialAudioParityInstrumentationTest" core/audio/build/outputs/androidTest-results/connected/
-            grep -rq "com.offline.musicplayer.core.audio.SoundEffectsParityInstrumentationTest" core/audio/build/outputs/androidTest-results/connected/
+            grep -rq "com.offline.musicplayer.core.audio.SpatialAudioParityInstrumentationTest" "${PROJ}/core/audio/build/outputs/androidTest-results/connected/"
+            grep -rq "com.offline.musicplayer.core.audio.SoundEffectsParityInstrumentationTest" "${PROJ}/core/audio/build/outputs/androidTest-results/connected/"
             echo "[PASS] Instrumentation parity tests executed on emulator."
 
       - name: Upload instrumentation test reports

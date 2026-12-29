@@ -194,7 +194,7 @@ fun SaveScreen(vm: AppViewModel) {
                     val a = c.analysis
                     if (a != null) {
                         Text(
-                            "${formatBytes(a.size)} · ${a.format} · ${a.hits.size} identifier hit(s) · ${a.fields.size} editable field(s)",
+                            "${formatBytes(a.size.toLong())} · ${a.format} · ${a.hits.size} identifier hit(s) · ${a.fields.size} editable field(s)",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (a.hits.isNotEmpty() || a.fields.isNotEmpty()) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant

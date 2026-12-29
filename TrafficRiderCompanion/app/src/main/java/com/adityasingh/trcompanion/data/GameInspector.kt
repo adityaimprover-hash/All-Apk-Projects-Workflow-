@@ -40,7 +40,10 @@ object GameInspector {
                 GamePaths.PACKAGE,
                 PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_META_DATA
             )
-            val app = pi.applicationInfo
+            val app = pi.applicationInfo ?: return GameInfo(
+                installed = false,
+                error = "Android returned no application info for ${GamePaths.PACKAGE}"
+            )
             val splits = app.splitSourceDirs?.toList() ?: emptyList()
             val installer = try {
                 @Suppress("DEPRECATION")
@@ -83,7 +86,7 @@ object GameInspector {
                 .forEach { signals.add("Permission requested by the game: $it") }
             pi.services?.mapNotNull { it.name }?.filter { it.contains("games", ignoreCase = true) }
                 ?.forEach { signals.add("Service declared: $it") }
-            pi.applicationInfo.metaData?.keySet()?.filter { it.contains("games", ignoreCase = true) || it.contains("gms.ads") }
+            app.metaData?.keySet()?.filter { it.contains("games", ignoreCase = true) || it.contains("gms.ads") }
                 ?.forEach { signals.add("Manifest meta-data: $it") }
             if (signals.isEmpty()) signals.add("No Play Games service, permission or meta-data found in the installed package")
 

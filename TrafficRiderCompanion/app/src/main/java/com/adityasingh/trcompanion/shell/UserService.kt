@@ -15,7 +15,7 @@ import java.security.MessageDigest
  *
  * It is NOT an Android Service: Shizuku instantiates it directly by class name.
  */
-class UserService : IFileService.Stub() {
+class UserService : IFileService.Stub {
 
     constructor() : super()
 

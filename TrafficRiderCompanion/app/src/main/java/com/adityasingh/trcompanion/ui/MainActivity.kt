@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.adityasingh.trcompanion.ui.screens.BackupScreen
+import com.adityasingh.trcompanion.ui.screens.CashGoldScreen
 import com.adityasingh.trcompanion.ui.screens.ExplorerScreen
 import com.adityasingh.trcompanion.ui.screens.InspectorScreen
 import com.adityasingh.trcompanion.ui.screens.SaveScreen
@@ -60,10 +62,11 @@ fun AppRoot() {
             NavigationBar {
                 val items = listOf(
                     Triple("Status", Icons.Default.Home, 0),
-                    Triple("Explorer", Icons.Default.List, 1),
+                    Triple("Files", Icons.Default.List, 1),
                     Triple("Save", Icons.Default.Edit, 2),
-                    Triple("Backups", Icons.Default.Lock, 3),
-                    Triple("Inspect", Icons.Default.Info, 4)
+                    Triple("Cash", Icons.Default.Star, 3),
+                    Triple("Backup", Icons.Default.Lock, 4),
+                    Triple("Inspect", Icons.Default.Info, 5)
                 )
                 items.forEach { (label, icon, index) ->
                     NavigationBarItem(
@@ -81,7 +84,8 @@ fun AppRoot() {
                 0 -> StatusScreen(vm)
                 1 -> ExplorerScreen(vm)
                 2 -> SaveScreen(vm)
-                3 -> BackupScreen(vm)
+                3 -> CashGoldScreen(vm)
+                4 -> BackupScreen(vm)
                 else -> InspectorScreen(vm)
             }
             busy?.let { label ->

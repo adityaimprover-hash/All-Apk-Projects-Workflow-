@@ -68,10 +68,10 @@ class FloatingCompanionService : android.app.Service() {
 
     override fun onDestroy() {
         try {
-            windowManager.removeView(composeView)
+            if (::composeView.isInitialized) windowManager.removeView(composeView)
         } catch (_: Throwable) {
         }
-        owner.destroy()
+        if (::owner.isInitialized) owner.destroy()
         scope.cancel()
         super.onDestroy()
     }

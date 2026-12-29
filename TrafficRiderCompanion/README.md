@@ -83,26 +83,44 @@ ObscuredPrefs.
   file is SHA-256 checked after writing.
 - Backup history (label, time, file count, size, manifest hash) is kept in a Room database.
 
-## Phase 6 — Floating companion
+## Phase 6 — Cash & Gold management
+
+The **Cash** tab shows the current `bankCash` and `bankGold` balances found in the save files
+the shell service can read, and gives each one its own control.
+
+- "Scan balances" reads every accessible file, finds plain-text `bankCash` / `bankGold`
+  fields, and shows the value, the file it came from and that file's SHA-256.
+- "Set Cash" / "Set Gold" opens a dialog for the desired amount. On Apply the app:
+  1. writes a backup of the accessible game folders,
+  2. re-reads the file and compares its SHA-256 with the scan (it refuses if the file changed),
+  3. replaces only that number in the file text,
+  4. reads the file back and confirms the new value is present, then reports
+     "Cash set to N. The file was read back and bankCash = N is verified."
+- When no plain-text value exists the screen says why instead of pretending: Android sandbox
+  block on `/data/data`, encryption/obfuscation (no plain-text number), no readable save file,
+  or no Shizuku shell service.
+- It always notes that a Play Games cloud save is untouched and can overwrite a local value.
+
+## Phase 7 — Floating companion
 
 "Start floating companion" on the Status tab (after granting the overlay permission) shows a
 draggable round button. Tap it for a compact panel with: game status, cash and gold (only
 when a readable value was found), last backup, backup count, and buttons for Backup, Open
 the app, Hide and Stop. It is a foreground service with the `specialUse` type.
 
-## Phase 7 — Google Play Games
+## Phase 8 — Google Play Games
 
 The Inspect tab checks whether the Play Games app is installed, lists any Play Games service,
 permission or manifest meta-data found in the game package, and explains the difference
 between a local save and a Play Games cloud save. The app does not sign in to Play Games and
 does not claim a local edit syncs to the cloud.
 
-## Phase 8 — UI
+## Phase 9 — UI
 
-Dark Material 3 theme, Compose, five tabs (Status, Explorer, Save, Backups, Inspect),
+Dark Material 3 theme, Compose, six tabs (Status, Files, Save, Cash, Backup, Inspect),
 bottom navigation, dialogs for details and confirmations, no clutter.
 
-## Phase 9 — Technical
+## Phase 10 — Technical
 
 Kotlin 2.0.21, Compose BOM 2024.12.01, Material 3, Room 2.6.1 (KSP), Coroutines,
 Shizuku API 13.1.5, Storage Access Framework (pick a save file copy), foreground service
@@ -128,7 +146,7 @@ overlay, explicit error messages everywhere.
 
 ## Build
 
-GitHub Actions: `.github/workflows/build_traffic_rider_companion.yml` at the repository root builds the debug APK
+GitHub Actions: `.github/workflows/build_traffic_rider_companion.yml` builds the debug APK
 on every push/PR touching this folder and uploads it as the artifact
 `TrafficRiderCompanion-debug-apk`.
 
@@ -163,7 +181,7 @@ Requires JDK 17, Android SDK platform 35 and build-tools 35.0.0.
 app/src/main/aidl/com/adityasingh/trcompanion/IFileService.aidl   Shizuku user service API
 app/src/main/java/com/adityasingh/trcompanion/
   shell/      ShizukuShell, UserService, RemoteFs
-  data/       GamePaths, SaveAnalyzer, BackupManager, BackupStore (Room), GameInspector
+  data/       GamePaths, SaveAnalyzer, SaveScanner, BackupManager, BackupStore (Room), GameInspector
   ui/         MainActivity, AppViewModel, Theme, screens/*
   overlay/    FloatingCompanionService, CompanionPanel, OverlayOwner
 ```

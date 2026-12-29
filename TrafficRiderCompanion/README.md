@@ -128,7 +128,7 @@ overlay, explicit error messages everywhere.
 
 ## Build
 
-GitHub Actions: `.github/workflows/build_traffic_rider_companion.yml` builds the debug APK
+GitHub Actions: `.github/workflows/build_traffic_rider_companion.yml` at the repository root builds the debug APK
 on every push/PR touching this folder and uploads it as the artifact
 `TrafficRiderCompanion-debug-apk`.
 

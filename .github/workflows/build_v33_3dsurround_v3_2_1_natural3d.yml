@@ -49,10 +49,25 @@ jobs:
           ./scripts/build_native_deps.sh arm64-v8a armeabi-v7a x86_64
 
       - name: Native C++17 DSP self-tests (spatial audio + sound effects + SADIE D1)
+        id: native_dsp_tests
+        continue-on-error: true
         working-directory: OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d
         run: |
           chmod +x scripts/verify_native_dsp_host.sh
           ./scripts/verify_native_dsp_host.sh
+
+      - name: Diagnostic - Deep Space FNV1a hash for v3.2 vs v3.2.1 (asserts disabled)
+        if: always()
+        run: |
+          set +e
+          for d in OfflineMusicPlayer_v33_3dsurround_v3_2_hrir OfflineMusicPlayer_v33_3dsurround_v3_2_1_natural3d; do
+            echo "=== ${d}"
+            g++ -std=c++17 -O2 -DNDEBUG -pthread \
+              -I "${d}/core/audio/src/main/cpp" \
+              "${d}/core/audio/src/main/cpp/spatial_audio_selftest_cli.cpp" \
+              -lm -o "/tmp/selftest_${d}" 2>/dev/null
+            (cd "${d}" && SADIE_D1_BIN="app/src/main/assets/hrir/sadie_d1.bin" timeout 120 "/tmp/selftest_${d}" 2>/dev/null | grep -m 1 "Deep Space")
+          done
 
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4

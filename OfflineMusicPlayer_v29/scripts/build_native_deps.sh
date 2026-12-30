@@ -187,7 +187,7 @@ build_for_abi() {
         --nm="${TOOLCHAIN}/bin/llvm-nm" \
         --strip="${TOOLCHAIN}/bin/llvm-strip" \
         --sysroot="${TOOLCHAIN}/sysroot" \
-        --extra-cflags="-fPIC -O2" \
+        --extra-cflags="-fPIC -Os -ffunction-sections -fdata-sections" \
         --extra-ldflags="${EXTRA_LDFLAGS}" \
         --enable-static \
         --disable-shared \
@@ -235,6 +235,8 @@ build_for_abi() {
         -DANDROID_PLATFORM="android-${API_LEVEL}" \
         -DANDROID_STL=c++_shared \
         -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_C_FLAGS="-Os -ffunction-sections -fdata-sections" \
+        -DCMAKE_CXX_FLAGS="-Os -ffunction-sections -fdata-sections" \
         -DBUILD_SHARED_LIBS=OFF \
         -DBUILD_TESTING=OFF \
         -DBUILD_EXAMPLES=OFF \

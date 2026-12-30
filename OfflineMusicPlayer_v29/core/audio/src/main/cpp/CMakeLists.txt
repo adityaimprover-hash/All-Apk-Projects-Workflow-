@@ -17,6 +17,11 @@ add_library(music_audio_engine SHARED
 
 # Android 15 & Android 16 16 KB ELF page-size alignment compliance
 target_link_options(music_audio_engine PRIVATE "-Wl,-z,max-page-size=16384")
+# FFmpeg NEON asm uses ADRP/ADD relocations against global tables: bind locally
+target_link_options(music_audio_engine PRIVATE "-Wl,-Bsymbolic")
+# Size: drop unreferenced FFmpeg/TagLib code sections from the packaged .so
+target_compile_options(music_audio_engine PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(music_audio_engine PRIVATE "-Wl,--gc-sections")
 
 find_library(log-lib log)
 

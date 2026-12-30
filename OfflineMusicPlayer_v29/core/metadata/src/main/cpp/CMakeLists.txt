@@ -12,6 +12,7 @@ set(TAGLIB_LIB "${PREBUILT_DIR}/lib/libtag.a")
 set(AVFORMAT_LIB "${PREBUILT_DIR}/lib/libavformat.a")
 set(AVCODEC_LIB "${PREBUILT_DIR}/lib/libavcodec.a")
 set(AVUTIL_LIB "${PREBUILT_DIR}/lib/libavutil.a")
+set(SWRESAMPLE_LIB "${PREBUILT_DIR}/lib/libswresample.a")
 
 add_library(music_metadata SHARED
     taglib_jni.cpp
@@ -19,6 +20,11 @@ add_library(music_metadata SHARED
 
 # Android 15 & Android 16 16 KB ELF page-size alignment compliance
 target_link_options(music_metadata PRIVATE "-Wl,-z,max-page-size=16384")
+# FFmpeg NEON asm uses ADRP/ADD relocations against global tables: bind locally
+target_link_options(music_metadata PRIVATE "-Wl,-Bsymbolic")
+# Size: drop unreferenced FFmpeg/TagLib code sections from the packaged .so
+target_compile_options(music_metadata PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(music_metadata PRIVATE "-Wl,--gc-sections")
 
 find_library(log-lib log)
 
@@ -54,10 +60,14 @@ if(EXISTS "${AVFORMAT_LIB}" AND EXISTS "${AVCODEC_LIB}" AND EXISTS "${AVUTIL_LIB
     add_library(meta_avutil STATIC IMPORTED)
     set_target_properties(meta_avutil PROPERTIES IMPORTED_LOCATION "${AVUTIL_LIB}")
 
+    add_library(meta_swresample STATIC IMPORTED)
+    set_target_properties(meta_swresample PROPERTIES IMPORTED_LOCATION "${SWRESAMPLE_LIB}")
+
     target_link_libraries(music_metadata PRIVATE
         -Wl,--start-group
         meta_avformat
         meta_avcodec
+        meta_swresample
         meta_avutil
         -Wl,--end-group
         z

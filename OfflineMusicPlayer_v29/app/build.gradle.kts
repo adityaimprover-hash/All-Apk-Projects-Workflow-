@@ -18,6 +18,9 @@ android {
         versionName = "V29"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Keep only English resources; drops unused locale strings shipped by AndroidX libs
+        resourceConfigurations += listOf("en")
     }
 
     buildTypes {
@@ -45,14 +48,28 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = false
     }
 
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/*.version"
+            excludes += "/META-INF/*.kotlin_module"
+            excludes += "/META-INF/**/LICENSE*"
+            excludes += "/META-INF/**/NOTICE*"
+            excludes += "DebugProbesKt.bin"
+            excludes += "kotlin/**"
+            excludes += "**/*.kotlin_builtins"
         }
         jniLibs {
             useLegacyPackaging = false
+            // core:audio and core:metadata each package the identical NDK libc++_shared.so
+            pickFirsts += "**/libc++_shared.so"
+            // arm64-v8a only: drop stray 32-bit / emulator .so files from dependencies
+            excludes += "lib/armeabi-v7a/**"
+            excludes += "lib/x86/**"
+            excludes += "lib/x86_64/**"
         }
     }
 }

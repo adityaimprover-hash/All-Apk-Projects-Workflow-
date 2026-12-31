@@ -54,7 +54,6 @@ import com.offline.musicplayer.ui.components.PlaybackQueueSheet
 import com.offline.musicplayer.ui.components.RenamePlaylistDialog
 import com.offline.musicplayer.ui.components.SongInfoDialog
 import com.offline.musicplayer.ui.screens.CollectionDetailScreen
-import com.offline.musicplayer.ui.screens.DecoderDiagnosticsScreen
 import com.offline.musicplayer.ui.screens.LibraryHomeScreen
 import com.offline.musicplayer.ui.screens.NowPlayingScreen
 import com.offline.musicplayer.ui.screens.PermissionScreen
@@ -63,7 +62,6 @@ import com.offline.musicplayer.ui.screens.SettingsScreen
 import com.offline.musicplayer.ui.theme.AppSettingsViewModel
 import com.offline.musicplayer.ui.theme.AppWindowInsets
 import com.offline.musicplayer.ui.theme.PlayerThemeViewModel
-import com.offline.musicplayer.ui.viewmodel.DecoderDiagnosticsViewModel
 import com.offline.musicplayer.ui.viewmodel.LibraryEvent
 import com.offline.musicplayer.ui.viewmodel.LibraryViewModel
 import com.offline.musicplayer.ui.viewmodel.PlaybackViewModel
@@ -145,10 +143,8 @@ fun MusicAppRoot(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val songs by libraryViewModel.songs.collectAsStateWithLifecycle()
-    val favorites by libraryViewModel.favorites.collectAsStateWithLifecycle()
     val albums by libraryViewModel.albums.collectAsStateWithLifecycle()
     val folders by libraryViewModel.folders.collectAsStateWithLifecycle()
-    val customFolders by libraryViewModel.customFolders.collectAsStateWithLifecycle()
     val playlists by libraryViewModel.playlists.collectAsStateWithLifecycle()
     val searchQuery by libraryViewModel.searchQuery.collectAsStateWithLifecycle()
     val sortOrder by libraryViewModel.sortOrder.collectAsStateWithLifecycle()
@@ -233,7 +229,6 @@ fun MusicAppRoot(
     val currentRoute = backStackEntry?.destination?.route
     val showMiniPlayer = currentRoute != "now_playing" &&
         currentRoute != "player_themes" &&
-        currentRoute != "settings/decoder_diagnostics" &&
         playbackState.currentSong != null
 
     LaunchedEffect(currentEntryId) {
@@ -370,16 +365,14 @@ fun MusicAppRoot(
                         },
                         onPlayNext = libraryViewModel::playNext,
                         onAddToQueue = libraryViewModel::addToQueue,
-                        favoritesCount = favorites.size,
-                        onOpenFavorites = {
-                            if (isHomeActive) {
-                                navController.navigate("favorites") {
-                                    launchSingleTop = true
-                                }
-                            }
-                        },
                         onPlayPlaylist = { playlist ->
                             if (isHomeActive) libraryViewModel.playPlaylist(playlist.id)
+                        },
+                        onPlayPlaylists = { selected ->
+                            if (isHomeActive && selected.isNotEmpty()) libraryViewModel.playPlaylists(selected)
+                        },
+                        onAddPlaylistsToQueue = { selected ->
+                            if (isHomeActive && selected.isNotEmpty()) libraryViewModel.addPlaylistsToQueue(selected)
                         },
                         onRenamePlaylist = { playlist ->
                             if (isHomeActive) renameDialogPlaylist = playlist
@@ -390,6 +383,9 @@ fun MusicAppRoot(
                         onPlayAlbums = { selected ->
                             if (isHomeActive && selected.isNotEmpty()) libraryViewModel.playAlbums(selected)
                         },
+                        onAddAlbumsToQueue = { selected ->
+                            if (isHomeActive && selected.isNotEmpty()) libraryViewModel.addAlbumsToQueue(selected)
+                        },
                         onAddAlbumsToPlaylist = { selected ->
                             if (isHomeActive && selected.isNotEmpty()) {
                                 libraryViewModel.resolveSongsForAlbums(selected) { resolved ->
@@ -397,36 +393,14 @@ fun MusicAppRoot(
                                 }
                             }
                         },
+                        onPlayFolders = { selected ->
+                            if (isHomeActive && selected.isNotEmpty()) libraryViewModel.playFolders(selected)
+                        },
                         onSetFoldersHidden = { selected, hidden ->
                             if (isHomeActive && selected.isNotEmpty()) {
                                 libraryViewModel.setFoldersHidden(selected, hidden)
                             }
                         }
-                    )
-                }
-
-                composable("favorites") { entry ->
-                    val isActive = entry.rememberIsActiveDestination(currentEntryId)
-                    CollectionDetailScreen(
-                        title = "Favorites",
-                        subtitle = "No favorite songs yet. Mark songs as favorites to see them here.",
-                        songs = favorites,
-                        currentSongId = playbackState.currentSong?.id,
-                        onBack = { if (isActive) navController.popBackStack() },
-                        onPlaySongs = playbackViewModel::playSongs,
-                        onToggleFavorite = libraryViewModel::toggleFavorite,
-                        onAddToPlaylist = { song -> if (isActive) addToPlaylistSong = song },
-                        onShowInfo = { song -> if (isActive) infoDialogSong = song },
-                        onShare = libraryViewModel::shareSong,
-                        onDelete = { song -> if (isActive) deleteDialogSong = song },
-                        onPlayNext = libraryViewModel::playNext,
-                        onAddToQueue = libraryViewModel::addToQueue,
-                        onAddSongsToPlaylist = { selected -> if (isActive) addToPlaylistSongs = selected },
-                        onSetSongsFavorite = { selected, fav ->
-                            if (isActive) libraryViewModel.setFavoriteForSongs(selected, fav)
-                        },
-                        onShareSongs = libraryViewModel::shareSongs,
-                        onDeleteSongs = { selected -> if (isActive) deleteDialogSongs = selected }
                     )
                 }
 
@@ -594,49 +568,12 @@ fun MusicAppRoot(
                 composable("settings") { entry ->
                     val isActive = entry.rememberIsActiveDestination(currentEntryId)
                     SettingsScreen(
-                        isScanning = isScanning,
                         onBack = { if (isActive) navController.popBackStack() },
-                        onRescanLibrary = { libraryViewModel.scanLibrary(silent = false) },
-                        onAddCustomFolder = { folderPickerLauncher.launch(null) },
-                        onOpenDecoderDiagnostics = {
-                            if (isActive) {
-                                navController.navigate("settings/decoder_diagnostics") {
-                                    launchSingleTop = true
-                                }
-                            }
-                        },
                         appSettings = appSettings,
-                        selectedPlayerTheme = selectedPlayerTheme,
-                        customFolders = customFolders,
                         onSelectAppThemeMode = appSettingsViewModel::setThemeMode,
-                        onOpenPlayerThemePicker = {
-                            if (isActive) {
-                                navController.navigate("player_themes") {
-                                    launchSingleTop = true
-                                }
-                            }
-                        },
                         onSetAutoScanOnLaunch = appSettingsViewModel::setAutoScanOnLaunch,
                         onSetRestorePlaybackOnLaunch = appSettingsViewModel::setRestorePlaybackOnLaunch,
-                        onSetRestartTrackThresholdSec = appSettingsViewModel::setRestartTrackThresholdSec,
-                        onRemoveCustomFolder = libraryViewModel::removeCustomFolder,
-                        onClearArtworkCache = libraryViewModel::clearArtworkCache
-                    )
-                }
-
-                composable("settings/decoder_diagnostics") { entry ->
-                    val isActive = entry.rememberIsActiveDestination(currentEntryId)
-                    val diagnosticsViewModel: DecoderDiagnosticsViewModel = hiltViewModel()
-                    val diagnosticsState by diagnosticsViewModel.uiState.collectAsStateWithLifecycle()
-
-                    DecoderDiagnosticsScreen(
-                        state = diagnosticsState,
-                        onBack = { if (isActive) navController.popBackStack() },
-                        onRefresh = diagnosticsViewModel::refreshEnvironment,
-                        onClearResults = diagnosticsViewModel::clearResults,
-                        onRunAllTests = diagnosticsViewModel::runAllTests,
-                        onRunSingleTest = diagnosticsViewModel::runSingleFormatTest,
-                        onRunSingleTestWithUri = diagnosticsViewModel::runSingleFormatTestWithFile
+                        onSetRestartTrackThresholdSec = appSettingsViewModel::setRestartTrackThresholdSec
                     )
                 }
 

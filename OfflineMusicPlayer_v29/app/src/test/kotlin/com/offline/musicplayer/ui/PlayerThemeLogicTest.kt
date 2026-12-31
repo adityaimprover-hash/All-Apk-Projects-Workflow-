@@ -12,18 +12,12 @@ class PlayerThemeLogicTest {
     @Test
     fun playerTheme_matchesReferencePickerOrderAndLabels() {
         assertEquals(
-            listOf(
-                PlayerTheme.MINIMAL,
-                PlayerTheme.IMMERSIVE_ARTWORK,
-                PlayerTheme.VINYL,
-                PlayerTheme.GRAFFITI_TRAIN
-            ),
+            listOf(PlayerTheme.MINIMAL, PlayerTheme.IMMERSIVE_ARTWORK, PlayerTheme.VINYL),
             PlayerTheme.pickerOrder
         )
         assertEquals("Minimal", PlayerTheme.MINIMAL.label)
         assertEquals("Immersive Full", PlayerTheme.IMMERSIVE_ARTWORK.label)
         assertEquals("Vinyl", PlayerTheme.VINYL.label)
-        assertEquals("Graffiti Train", PlayerTheme.GRAFFITI_TRAIN.label)
     }
 
     @Test

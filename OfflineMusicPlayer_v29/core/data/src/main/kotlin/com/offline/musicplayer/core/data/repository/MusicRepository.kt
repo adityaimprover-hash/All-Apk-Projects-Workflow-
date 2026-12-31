@@ -36,11 +36,12 @@ interface MusicRepository {
 
     suspend fun getSongsByIds(ids: List<Long>): List<Song>
     suspend fun getSongsByAlbums(albumNames: List<String>): List<Song>
+    suspend fun getSongsByFolders(folderPaths: List<String>): List<Song>
+    suspend fun getSongsInPlaylists(playlistIds: List<Long>): List<Song>
 
     suspend fun needsLaunchScan(): Boolean
     suspend fun scanLibraryIfNeeded(): Int
     suspend fun scanLibrary(): Int
-    suspend fun clearArtworkCache(): Pair<Int, Long>
     suspend fun toggleFavorite(songId: Long): Boolean
     suspend fun setFavoriteForSongs(songIds: List<Long>, isFavorite: Boolean)
     suspend fun markSongPlayed(songId: Long)

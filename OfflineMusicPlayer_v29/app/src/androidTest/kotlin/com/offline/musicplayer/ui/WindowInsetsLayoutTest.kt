@@ -43,14 +43,12 @@ import com.offline.musicplayer.core.model.SortDirection
 import com.offline.musicplayer.core.model.SortOrder
 import com.offline.musicplayer.ui.components.MiniPlayerBar
 import com.offline.musicplayer.ui.screens.CollectionDetailScreen
-import com.offline.musicplayer.ui.screens.DecoderDiagnosticsScreen
 import com.offline.musicplayer.ui.screens.LibraryHomeScreen
 import com.offline.musicplayer.ui.screens.NowPlayingScreen
 import com.offline.musicplayer.ui.screens.PermissionScreen
 import com.offline.musicplayer.ui.screens.SettingsScreen
 import com.offline.musicplayer.ui.theme.AppWindowInsets
 import com.offline.musicplayer.ui.theme.MinimalTheme
-import com.offline.musicplayer.ui.viewmodel.DecoderDiagnosticsUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -461,11 +459,7 @@ class WindowInsetsLayoutTest {
         composeRule.setContent {
             CoordinatedRootHarness(playbackState = currentPlayback, metrics = metrics) {
                 SettingsScreen(
-                    isScanning = false,
-                    onBack = {},
-                    onRescanLibrary = {},
-                    onAddCustomFolder = {},
-                    onOpenDecoderDiagnostics = {}
+                    onBack = {}
                 )
             }
         }
@@ -480,7 +474,7 @@ class WindowInsetsLayoutTest {
         )
         assertEquals("Settings child bottom inset must be 0px when MiniPlayer visible", 0, metrics.childRemainingBottomPx)
         composeRule.onNodeWithTag("mini_player_bar").assertIsDisplayed()
-        composeRule.onNodeWithText("Decoder Diagnostics").assertIsDisplayed()
+        composeRule.onNodeWithText("Auto-Scan on Launch").assertIsDisplayed()
 
         // State 2: MiniPlayer hidden -> root consumes 0px bottom, Settings receives full 1x navBar inset
         composeRule.runOnUiThread { currentPlayback = null }
@@ -640,43 +634,6 @@ class WindowInsetsLayoutTest {
                 bottomClearance < profile.navBarBottom.value + 44f
             )
         }
-    }
-
-    @Test
-    fun decoderDiagnosticsScreen_verifiesSingleTopAndBottomInsets() {
-        val metrics = InsetProbeMetrics()
-
-        composeRule.setContent {
-            // MiniPlayer is hidden on DecoderDiagnosticsScreen
-            CoordinatedRootHarness(playbackState = null, metrics = metrics) {
-                DecoderDiagnosticsScreen(
-                    state = DecoderDiagnosticsUiState(),
-                    onBack = {},
-                    onRefresh = {},
-                    onClearResults = {},
-                    onRunAllTests = {},
-                    onRunSingleTest = {},
-                    onRunSingleTestWithUri = { _, _ -> }
-                )
-            }
-        }
-
-        dispatchSimulatedSystemInsets(metrics, android15And16GestureCutoutProfile)
-        assertSingleTopAppBarInsets(
-            topBarTag = "diagnostics_top_bar",
-            titleText = "Decoder Diagnostics",
-            expectedTopInset = android15And16GestureCutoutProfile.statusBarTop,
-            metrics = metrics
-        )
-
-        val density = requireNotNull(metrics.density)
-        val expectedBottomPx = with(density) { android15And16GestureCutoutProfile.navBarBottom.toPx().roundToInt() }
-        assertEquals(
-            "Decoder Diagnostics must receive exact 1x navigation bar inset",
-            expectedBottomPx.toFloat(),
-            metrics.childRemainingBottomPx.toFloat(),
-            2f
-        )
     }
 
     @Test

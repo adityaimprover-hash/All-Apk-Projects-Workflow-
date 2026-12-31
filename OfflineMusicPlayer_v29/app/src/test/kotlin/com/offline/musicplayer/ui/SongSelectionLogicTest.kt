@@ -1,6 +1,7 @@
 package com.offline.musicplayer.ui
 
 import com.offline.musicplayer.core.model.Song
+import com.offline.musicplayer.ui.screens.SelectAllState
 import com.offline.musicplayer.ui.screens.SongSelectionLogic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,5 +81,38 @@ class SongSelectionLogicTest {
         assertTrue("None favorite -> should add", SongSelectionLogic.shouldAddToFavorites(listOf(s1)))
         assertTrue("Mixed -> should add all", SongSelectionLogic.shouldAddToFavorites(listOf(s1, s2)))
         assertFalse("All already favorite -> should remove", SongSelectionLogic.shouldAddToFavorites(listOf(s2, s3)))
+    }
+
+    @Test
+    fun selectAllState_andToggleSelectAll_syncAccurately() {
+        val allIds = listOf(1L, 2L, 3L)
+
+        assertEquals(SelectAllState.NONE, SongSelectionLogic.computeSelectAllState(0, 3))
+        assertEquals(SelectAllState.NONE, SongSelectionLogic.computeSelectAllState(0, 0))
+        assertEquals(SelectAllState.PARTIAL, SongSelectionLogic.computeSelectAllState(1, 3))
+        assertEquals(SelectAllState.PARTIAL, SongSelectionLogic.computeSelectAllState(2, 3))
+        assertEquals(SelectAllState.ALL_SELECTED, SongSelectionLogic.computeSelectAllState(3, 3))
+
+        val selectedAll = SongSelectionLogic.toggleSelectAll(setOf(1L), allIds)
+        assertEquals(setOf(1L, 2L, 3L), selectedAll)
+
+        val deselectedAll = SongSelectionLogic.toggleSelectAll(selectedAll, allIds)
+        assertTrue(deselectedAll.isEmpty())
+
+        val reselectedAll = SongSelectionLogic.toggleSelectAll(deselectedAll, allIds)
+        assertEquals(setOf(1L, 2L, 3L), reselectedAll)
+    }
+
+    @Test
+    fun filterByQuery_matchesTitleArtistAndAlbumCaseInsensitively() {
+        val list = listOf(
+            song(1, "Midnight City"),
+            song(2, "Starboy"),
+            song(3, "Sunset")
+        )
+        assertEquals(3, SongSelectionLogic.filterByQuery(list, "  ").size)
+        assertEquals(listOf(1L), SongSelectionLogic.filterByQuery(list, "midnight").map { it.id })
+        assertEquals(listOf(2L), SongSelectionLogic.filterByQuery(list, "ARTIST 2").map { it.id })
+        assertEquals(listOf(3L), SongSelectionLogic.filterByQuery(list, "album 3").map { it.id })
     }
 }

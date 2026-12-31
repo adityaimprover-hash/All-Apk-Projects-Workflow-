@@ -10,10 +10,8 @@ import com.offline.musicplayer.core.data.local.entity.PlaylistEntity
 import com.offline.musicplayer.core.data.local.entity.PlaylistSongCrossRef
 import com.offline.musicplayer.core.data.mapper.toDomain
 import com.offline.musicplayer.core.data.scanner.MusicLibraryScanner
-import com.offline.musicplayer.core.data.scanner.ProgressiveScanEngine
 import com.offline.musicplayer.core.data.scanner.ScanPerformanceMetrics
 import com.offline.musicplayer.core.data.scanner.ScanProgress
-import com.offline.musicplayer.core.metadata.ArtworkCacheManager
 import com.offline.musicplayer.core.model.Album
 import com.offline.musicplayer.core.model.Artist
 import com.offline.musicplayer.core.model.CustomScanFolder
@@ -37,8 +35,7 @@ class MusicRepositoryImpl @Inject constructor(
     private val songDao: SongDao,
     private val folderDao: FolderDao,
     private val playlistDao: PlaylistDao,
-    private val scanner: MusicLibraryScanner,
-    private val artworkCacheManager: ArtworkCacheManager
+    private val scanner: MusicLibraryScanner
 ) : MusicRepository {
 
     override val scanProgress: StateFlow<ScanProgress> = scanner.scanProgress
@@ -165,17 +162,34 @@ class MusicRepositoryImpl @Inject constructor(
         out
     }
 
+    override suspend fun getSongsByFolders(folderPaths: List<String>): List<Song> = withContext(Dispatchers.IO) {
+        if (folderPaths.isEmpty()) return@withContext emptyList()
+        val out = ArrayList<Song>()
+        folderPaths.distinct().chunked(200).forEach { chunk ->
+            songDao.getSongsByFolders(chunk).mapTo(out) { it.toDomain() }
+        }
+        out
+    }
+
+    override suspend fun getSongsInPlaylists(playlistIds: List<Long>): List<Song> = withContext(Dispatchers.IO) {
+        if (playlistIds.isEmpty()) return@withContext emptyList()
+        val seen = HashSet<Long>()
+        val out = ArrayList<Song>()
+        playlistIds.distinct().chunked(200).forEach { chunk ->
+            playlistDao.getSongsInPlaylists(chunk).forEach { entity ->
+                if (seen.add(entity.id)) {
+                    out.add(entity.toDomain())
+                }
+            }
+        }
+        out
+    }
+
     override suspend fun needsLaunchScan(): Boolean = scanner.needsLaunchScan()
 
     override suspend fun scanLibraryIfNeeded(): Int = scanner.scanLibraryIfNeeded()
 
     override suspend fun scanLibrary(): Int = scanner.scanLibrary()
-
-    override suspend fun clearArtworkCache(): Pair<Int, Long> = withContext(Dispatchers.IO) {
-        val result = artworkCacheManager.clearCache()
-        songDao.markAllArtworkPending(ProgressiveScanEngine.PENDING_METADATA_SENTINEL)
-        result
-    }
 
     override suspend fun toggleFavorite(songId: Long): Boolean {
         songDao.toggleFavorite(songId)

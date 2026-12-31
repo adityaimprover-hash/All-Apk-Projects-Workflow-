@@ -14,6 +14,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -185,21 +186,21 @@ class MultiSelectAndMiniPlayerTest {
         assertTrue(isSongSelected(1L))
         assertFalse(isSongSelected(2L))
         composeRule.onNodeWithTag("library_selection_count").assertIsDisplayed()
-        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("1 selected").assertIsDisplayed()
 
         // Tap song #2 while in selection mode selects it too
         composeRule.onNodeWithTag("song_item_2").performClick()
         composeRule.waitForIdle()
         assertTrue(isSongSelected(1L))
         assertTrue(isSongSelected(2L))
-        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("2 selected").assertIsDisplayed()
 
         // Tap song #1 again deselects it
         composeRule.onNodeWithTag("song_item_1").performClick()
         composeRule.waitForIdle()
         assertFalse(isSongSelected(1L))
         assertTrue(isSongSelected(2L))
-        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("1 selected").assertIsDisplayed()
 
         // Select All selects all 3 songs
         composeRule.onNodeWithTag("library_selection_select_all_button").performClick()
@@ -207,7 +208,7 @@ class MultiSelectAndMiniPlayerTest {
         assertTrue(isSongSelected(1L))
         assertTrue(isSongSelected(2L))
         assertTrue(isSongSelected(3L))
-        composeRule.onNodeWithText("3 selected").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("3 selected").assertIsDisplayed()
 
         // Clear Selection exits selection mode cleanly
         composeRule.onNodeWithTag("library_selection_clear_button").performClick()
@@ -222,7 +223,7 @@ class MultiSelectAndMiniPlayerTest {
         composeRule.onNodeWithTag("song_item_3").performTouchInput { longClick() }
         composeRule.waitForIdle()
         assertTrue(isSongSelected(3L))
-        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("1 selected").assertIsDisplayed()
 
         composeRule.runOnUiThread { backDispatcher?.onBackPressed() }
         composeRule.waitForIdle()
@@ -301,6 +302,7 @@ class MultiSelectAndMiniPlayerTest {
         composeRule.onNodeWithTag("song_item_1").performTouchInput { longClick() }
         composeRule.onNodeWithTag("song_item_3").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("library_selection_more_button").performClick()
         composeRule.onNodeWithTag("library_selection_playlist_button").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(1L, 3L), playlistAddedSongs)
@@ -309,6 +311,7 @@ class MultiSelectAndMiniPlayerTest {
         composeRule.onNodeWithTag("song_item_1").performTouchInput { longClick() }
         composeRule.onNodeWithTag("song_item_2").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("library_selection_more_button").performClick()
         composeRule.onNodeWithTag("library_selection_favorite_button").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(1L, 2L) to true, favoriteAction)
@@ -316,6 +319,7 @@ class MultiSelectAndMiniPlayerTest {
         // Select only song #2 (already fav) -> Bulk Favorite removes (false)
         composeRule.onNodeWithTag("song_item_2").performTouchInput { longClick() }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("library_selection_more_button").performClick()
         composeRule.onNodeWithTag("library_selection_favorite_button").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(2L) to false, favoriteAction)
@@ -324,6 +328,7 @@ class MultiSelectAndMiniPlayerTest {
         composeRule.onNodeWithTag("song_item_2").performTouchInput { longClick() }
         composeRule.onNodeWithTag("song_item_3").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("library_selection_more_button").performClick()
         composeRule.onNodeWithTag("library_selection_share_button").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(2L, 3L), sharedSongIds)

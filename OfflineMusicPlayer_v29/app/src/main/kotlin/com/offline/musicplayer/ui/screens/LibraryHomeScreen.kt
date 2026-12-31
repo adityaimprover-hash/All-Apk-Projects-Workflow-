@@ -1,22 +1,18 @@
 package com.offline.musicplayer.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,60 +25,57 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -98,6 +91,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -114,8 +108,14 @@ import com.offline.musicplayer.core.model.Playlist
 import com.offline.musicplayer.core.model.Song
 import com.offline.musicplayer.core.model.SortDirection
 import com.offline.musicplayer.core.model.SortOrder
+import com.offline.musicplayer.ui.components.SelectAllCircleButton
+import com.offline.musicplayer.ui.components.SelectionMenuAction
+import com.offline.musicplayer.ui.components.SelectionTopBarActions
 import com.offline.musicplayer.ui.components.SongListItem
+import com.offline.musicplayer.ui.components.StackedSelectionCount
 import com.offline.musicplayer.ui.theme.AppWindowInsets
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -167,25 +167,36 @@ fun LibraryHomeScreen(
     onDeleteSongs: (List<Song>) -> Unit = {},
     onPlayNext: ((Song) -> Unit)? = null,
     onAddToQueue: ((List<Song>) -> Unit)? = null,
-    favoritesCount: Int = 0,
-    onOpenFavorites: (() -> Unit)? = null,
     onPlayPlaylist: ((Playlist) -> Unit)? = null,
+    onPlayPlaylists: ((List<Playlist>) -> Unit)? = null,
+    onAddPlaylistsToQueue: ((List<Playlist>) -> Unit)? = null,
     onRenamePlaylist: ((Playlist) -> Unit)? = null,
     onRequestDeletePlaylists: ((List<Playlist>) -> Unit)? = null,
     onPlayAlbums: ((List<Album>) -> Unit)? = null,
+    onAddAlbumsToQueue: ((List<Album>) -> Unit)? = null,
     onAddAlbumsToPlaylist: ((List<Album>) -> Unit)? = null,
+    onPlayFolders: ((List<MusicFolder>) -> Unit)? = null,
     onSetFoldersHidden: ((List<MusicFolder>, Boolean) -> Unit)? = null
 ) {
-    // Final 4-tab primary navigation order: 0 = Songs, 1 = Playlists, 2 = Albums, 3 = Folders
-    val tabs = listOf("Songs", "Playlists", "Albums", "Folders")
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val tabs = remember { listOf("Songs", "Playlists", "Albums", "Folders") }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
+    val coroutineScope = rememberCoroutineScope()
+    var tabScrollJob by remember { mutableStateOf<Job?>(null) }
+
+    val songsListState = rememberLazyListState()
+    val playlistsListState = rememberLazyListState()
+    val albumsListState = rememberLazyListState()
+    val foldersListState = rememberLazyListState()
+
     var searchActive by rememberSaveable { mutableStateOf(false) }
 
-    // Per-tab multi-selection state (automatically cleared on tab switch and pruned on data change)
+    var selectionModeTab by remember { mutableStateOf<Int?>(null) }
     var selectedSongIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var selectedPlaylistIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var selectedAlbumNames by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedFolderPaths by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    val selectedTab = pagerState.currentPage
 
     val selectedSongs = remember(songs, selectedSongIds) {
         SongSelectionLogic.resolveSelectedSongs(songs, selectedSongIds)
@@ -203,10 +214,10 @@ fun LibraryHomeScreen(
         displayedFolders.filter { it.path in selectedFolderPaths }
     }
 
-    val isSongSelectionMode = selectedTab == 0 && selectedSongIds.isNotEmpty()
-    val isPlaylistSelectionMode = selectedTab == 1 && selectedPlaylistIds.isNotEmpty()
-    val isAlbumSelectionMode = selectedTab == 2 && selectedAlbumNames.isNotEmpty()
-    val isFolderSelectionMode = selectedTab == 3 && selectedFolderPaths.isNotEmpty()
+    val isSongSelectionMode = selectionModeTab == 0 && selectedTab == 0
+    val isPlaylistSelectionMode = selectionModeTab == 1 && selectedTab == 1
+    val isAlbumSelectionMode = selectionModeTab == 2 && selectedTab == 2
+    val isFolderSelectionMode = selectionModeTab == 3 && selectedTab == 3
     val isAnySelectionMode = isSongSelectionMode || isPlaylistSelectionMode || isAlbumSelectionMode || isFolderSelectionMode
 
     val activeSelectionCount = when {
@@ -217,11 +228,26 @@ fun LibraryHomeScreen(
         else -> 0
     }
 
-    fun clearAllSelections() {
+    fun exitSelectionMode() {
+        selectionModeTab = null
         selectedSongIds = emptySet()
         selectedPlaylistIds = emptySet()
         selectedAlbumNames = emptySet()
         selectedFolderPaths = emptySet()
+    }
+
+    fun animateToTab(targetPage: Int) {
+        val clamped = targetPage.coerceIn(0, tabs.lastIndex)
+        tabScrollJob?.cancel()
+        tabScrollJob = coroutineScope.launch {
+            pagerState.animateScrollToPage(
+                page = clamped,
+                animationSpec = tween(
+                    durationMillis = TAB_TRANSITION_DURATION_MS,
+                    easing = FastOutSlowInEasing
+                )
+            )
+        }
     }
 
     val layoutDirection = LocalLayoutDirection.current
@@ -230,7 +256,15 @@ fun LibraryHomeScreen(
     LaunchedEffect(songs) {
         if (selectedSongIds.isNotEmpty()) {
             val pruned = SongSelectionLogic.pruneSelection(selectedSongIds, songs)
-            if (pruned != selectedSongIds) selectedSongIds = pruned
+            if (pruned != selectedSongIds) {
+                selectedSongIds = pruned
+                if (pruned.isEmpty() && selectionModeTab == 0) {
+                    selectionModeTab = null
+                }
+            }
+        }
+        if (songs.isEmpty() && selectionModeTab == 0) {
+            selectionModeTab = null
         }
     }
 
@@ -238,7 +272,15 @@ fun LibraryHomeScreen(
         if (selectedPlaylistIds.isNotEmpty()) {
             val valid = playlists.map { it.id }.toSet()
             val pruned = selectedPlaylistIds.filterTo(LinkedHashSet()) { it in valid }
-            if (pruned != selectedPlaylistIds) selectedPlaylistIds = pruned
+            if (pruned != selectedPlaylistIds) {
+                selectedPlaylistIds = pruned
+                if (pruned.isEmpty() && selectionModeTab == 1) {
+                    selectionModeTab = null
+                }
+            }
+        }
+        if (playlists.isEmpty() && selectionModeTab == 1) {
+            selectionModeTab = null
         }
     }
 
@@ -246,7 +288,15 @@ fun LibraryHomeScreen(
         if (selectedAlbumNames.isNotEmpty()) {
             val valid = albums.map { it.name }.toSet()
             val pruned = selectedAlbumNames.filterTo(LinkedHashSet()) { it in valid }
-            if (pruned != selectedAlbumNames) selectedAlbumNames = pruned
+            if (pruned != selectedAlbumNames) {
+                selectedAlbumNames = pruned
+                if (pruned.isEmpty() && selectionModeTab == 2) {
+                    selectionModeTab = null
+                }
+            }
+        }
+        if (albums.isEmpty() && selectionModeTab == 2) {
+            selectionModeTab = null
         }
     }
 
@@ -254,17 +304,27 @@ fun LibraryHomeScreen(
         if (selectedFolderPaths.isNotEmpty()) {
             val valid = displayedFolders.map { it.path }.toSet()
             val pruned = selectedFolderPaths.filterTo(LinkedHashSet()) { it in valid }
-            if (pruned != selectedFolderPaths) selectedFolderPaths = pruned
+            if (pruned != selectedFolderPaths) {
+                selectedFolderPaths = pruned
+                if (pruned.isEmpty() && selectionModeTab == 3) {
+                    selectionModeTab = null
+                }
+            }
+        }
+        if (displayedFolders.isEmpty() && selectionModeTab == 3) {
+            selectionModeTab = null
         }
     }
 
     LaunchedEffect(selectedTab) {
-        clearAllSelections()
+        if (selectionModeTab != null && selectionModeTab != selectedTab) {
+            exitSelectionMode()
+        }
     }
 
     BackHandler(enabled = isAnySelectionMode || searchActive) {
         when {
-            isAnySelectionMode -> clearAllSelections()
+            isAnySelectionMode -> exitSelectionMode()
             searchActive -> {
                 onSearchQueryChange("")
                 searchActive = false
@@ -320,6 +380,200 @@ fun LibraryHomeScreen(
         }
     }
 
+    val selectionMoreActions: List<SelectionMenuAction> = when {
+        isSongSelectionMode -> {
+            val hasSelection = selectedSongs.isNotEmpty()
+            val addToFavorites = SongSelectionLogic.shouldAddToFavorites(selectedSongs)
+            buildList {
+                if (onAddToQueue != null) {
+                    add(
+                        SelectionMenuAction(
+                            label = "Add to Queue",
+                            testTag = "library_selection_queue_button",
+                            enabled = hasSelection,
+                            onClick = {
+                                val snapshot = selectedSongs
+                                exitSelectionMode()
+                                onAddToQueue(snapshot)
+                            }
+                        )
+                    )
+                }
+                add(
+                    SelectionMenuAction(
+                        label = "Add to Playlist",
+                        testTag = "library_selection_playlist_button",
+                        enabled = hasSelection,
+                        onClick = {
+                            val snapshot = selectedSongs
+                            exitSelectionMode()
+                            onAddSongsToPlaylist(snapshot)
+                        }
+                    )
+                )
+                add(
+                    SelectionMenuAction(
+                        label = if (addToFavorites) "Add to Favorites" else "Remove from Favorites",
+                        testTag = "library_selection_favorite_button",
+                        enabled = hasSelection,
+                        onClick = {
+                            val snapshot = selectedSongs
+                            exitSelectionMode()
+                            onSetSongsFavorite(snapshot, addToFavorites)
+                        }
+                    )
+                )
+                add(
+                    SelectionMenuAction(
+                        label = "Share",
+                        testTag = "library_selection_share_button",
+                        enabled = hasSelection,
+                        onClick = {
+                            val snapshot = selectedSongs
+                            exitSelectionMode()
+                            onShareSongs(snapshot)
+                        }
+                    )
+                )
+            }
+        }
+        isPlaylistSelectionMode -> {
+            val hasSelection = selectedPlaylists.isNotEmpty()
+            buildList {
+                if (onPlayPlaylists != null) {
+                    add(
+                        SelectionMenuAction(
+                            label = "Play Selected",
+                            testTag = "library_selection_play_playlists_button",
+                            enabled = hasSelection,
+                            onClick = {
+                                val snapshot = selectedPlaylists
+                                exitSelectionMode()
+                                onPlayPlaylists(snapshot)
+                            }
+                        )
+                    )
+                }
+                if (onAddPlaylistsToQueue != null) {
+                    add(
+                        SelectionMenuAction(
+                            label = "Add to Queue",
+                            testTag = "library_selection_playlists_queue_button",
+                            enabled = hasSelection,
+                            onClick = {
+                                val snapshot = selectedPlaylists
+                                exitSelectionMode()
+                                onAddPlaylistsToQueue(snapshot)
+                            }
+                        )
+                    )
+                }
+                if (onRenamePlaylist != null && selectedPlaylists.size == 1) {
+                    val target = selectedPlaylists.first()
+                    add(
+                        SelectionMenuAction(
+                            label = "Rename Playlist",
+                            testTag = "library_selection_rename_playlist_button",
+                            enabled = true,
+                            onClick = {
+                                exitSelectionMode()
+                                onRenamePlaylist(target)
+                            }
+                        )
+                    )
+                }
+            }
+        }
+        isAlbumSelectionMode -> {
+            val hasSelection = selectedAlbums.isNotEmpty()
+            buildList {
+                if (onPlayAlbums != null) {
+                    add(
+                        SelectionMenuAction(
+                            label = "Play Selected",
+                            testTag = "library_selection_play_albums_button",
+                            enabled = hasSelection,
+                            onClick = {
+                                val snapshot = selectedAlbums
+                                exitSelectionMode()
+                                onPlayAlbums(snapshot)
+                            }
+                        )
+                    )
+                }
+                if (onAddAlbumsToQueue != null) {
+                    add(
+                        SelectionMenuAction(
+                            label = "Add to Queue",
+                            testTag = "library_selection_albums_queue_button",
+                            enabled = hasSelection,
+                            onClick = {
+                                val snapshot = selectedAlbums
+                                exitSelectionMode()
+                                onAddAlbumsToQueue(snapshot)
+                            }
+                        )
+                    )
+                }
+                if (onAddAlbumsToPlaylist != null) {
+                    add(
+                        SelectionMenuAction(
+                            label = "Add to Playlist",
+                            testTag = "library_selection_albums_playlist_button",
+                            enabled = hasSelection,
+                            onClick = {
+                                val snapshot = selectedAlbums
+                                exitSelectionMode()
+                                onAddAlbumsToPlaylist(snapshot)
+                            }
+                        )
+                    )
+                }
+            }
+        }
+        isFolderSelectionMode -> {
+            val hasSelection = selectedFolders.isNotEmpty()
+            val shouldHide = selectedFolders.any { !it.isHidden }
+            buildList {
+                add(
+                    SelectionMenuAction(
+                        label = if (shouldHide) "Hide Selected" else "Unhide Selected",
+                        testTag = "library_selection_toggle_folders_hidden_button",
+                        enabled = hasSelection,
+                        onClick = {
+                            val snapshot = selectedFolders
+                            exitSelectionMode()
+                            if (onSetFoldersHidden != null) {
+                                onSetFoldersHidden(snapshot, shouldHide)
+                            } else {
+                                snapshot.forEach { folder ->
+                                    if (folder.isHidden != shouldHide) {
+                                        onToggleFolderHidden(folder)
+                                    }
+                                }
+                            }
+                        }
+                    )
+                )
+                if (onPlayFolders != null) {
+                    add(
+                        SelectionMenuAction(
+                            label = "Play Selected",
+                            testTag = "library_selection_play_folders_button",
+                            enabled = hasSelection,
+                            onClick = {
+                                val snapshot = selectedFolders
+                                exitSelectionMode()
+                                onPlayFolders(snapshot)
+                            }
+                        )
+                    )
+                }
+            }
+        }
+        else -> emptyList()
+    }
+
     Scaffold(
         contentWindowInsets = AppWindowInsets.screenContent,
         topBar = {
@@ -329,7 +583,7 @@ fun LibraryHomeScreen(
                 navigationIcon = {
                     if (isAnySelectionMode) {
                         IconButton(
-                            onClick = { clearAllSelections() },
+                            onClick = { exitSelectionMode() },
                             modifier = Modifier.testTag("library_selection_clear_button")
                         ) {
                             Icon(
@@ -340,62 +594,70 @@ fun LibraryHomeScreen(
                     }
                 },
                 title = {
-                    if (isAnySelectionMode) {
-                        Text(
-                            text = "$activeSelectionCount selected",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("library_selection_count")
-                        )
-                    } else if (searchActive) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchQueryChange,
-                            placeholder = {
-                                Text(
-                                    text = "Search title, artist, album",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            trailingIcon = if (searchQuery.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { onSearchQueryChange("") }) {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Clear search query"
-                                        )
+                    if (!isAnySelectionMode) {
+                        if (searchActive) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchQueryChange,
+                                placeholder = {
+                                    Text(
+                                        text = "Search title, artist, album",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                trailingIcon = if (searchQuery.isNotEmpty()) {
+                                    {
+                                        IconButton(onClick = { onSearchQueryChange("") }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Clear search query"
+                                            )
+                                        }
                                     }
-                                }
-                            } else null,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp)
-                        )
-                    } else {
-                        Text("Music Library")
+                                } else null,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp)
+                            )
+                        } else {
+                            Text("Music Library")
+                        }
                     }
                 },
                 actions = {
                     if (isAnySelectionMode) {
-                        IconButton(
-                            onClick = {
+                        val showDeleteAction = isSongSelectionMode || isPlaylistSelectionMode
+                        val deleteTag = if (isPlaylistSelectionMode) {
+                            "library_selection_delete_playlists_button"
+                        } else {
+                            "library_selection_delete_button"
+                        }
+                        SelectionTopBarActions(
+                            showDelete = showDeleteAction,
+                            deleteEnabled = activeSelectionCount > 0,
+                            onDelete = {
                                 when {
-                                    isSongSelectionMode -> selectedSongIds = SongSelectionLogic.selectAll(songs)
-                                    isPlaylistSelectionMode -> selectedPlaylistIds = playlists.mapTo(LinkedHashSet()) { it.id }
-                                    isAlbumSelectionMode -> selectedAlbumNames = albums.mapTo(LinkedHashSet()) { it.name }
-                                    isFolderSelectionMode -> selectedFolderPaths = displayedFolders.mapTo(LinkedHashSet()) { it.path }
+                                    isSongSelectionMode && selectedSongs.isNotEmpty() -> {
+                                        onDeleteSongs(selectedSongs)
+                                    }
+                                    isPlaylistSelectionMode && selectedPlaylists.isNotEmpty() -> {
+                                        val snapshot = selectedPlaylists
+                                        exitSelectionMode()
+                                        if (onRequestDeletePlaylists != null) {
+                                            onRequestDeletePlaylists(snapshot)
+                                        } else {
+                                            snapshot.forEach { onDeletePlaylist(it.id) }
+                                        }
+                                    }
                                 }
                             },
-                            modifier = Modifier.testTag("library_selection_select_all_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SelectAll,
-                                contentDescription = "Select all"
-                            )
-                        }
+                            moreActions = selectionMoreActions,
+                            deleteTestTag = deleteTag,
+                            moreTestTag = "library_selection_more_button"
+                        )
                     } else {
                         IconButton(
                             onClick = onRescan,
@@ -445,185 +707,20 @@ fun LibraryHomeScreen(
 
             Column(modifier = Modifier.fillMaxSize()) {
                 if (isAnySelectionMode) {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(navigationTopSpacing)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                            .padding(horizontal = 8.dp)
+                            .heightIn(min = navigationTopSpacing)
+                            .padding(vertical = 4.dp)
                             .testTag("library_selection_action_bar"),
-                        horizontalArrangement = if (isSongSelectionMode) Arrangement.SpaceEvenly else Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically
+                        contentAlignment = Alignment.Center
                     ) {
-                        when {
-                            isSongSelectionMode -> {
-                                val addToFavorites = SongSelectionLogic.shouldAddToFavorites(selectedSongs)
-                                if (onAddToQueue != null) {
-                                    IconButton(
-                                        onClick = {
-                                            if (selectedSongs.isNotEmpty()) {
-                                                val snapshot = selectedSongs
-                                                clearAllSelections()
-                                                onAddToQueue(snapshot)
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("library_selection_queue_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                                            contentDescription = "Add selected to queue"
-                                        )
-                                    }
-                                }
-
-                                IconButton(
-                                    onClick = {
-                                        if (selectedSongs.isNotEmpty()) {
-                                            val snapshot = selectedSongs
-                                            clearAllSelections()
-                                            onAddSongsToPlaylist(snapshot)
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("library_selection_playlist_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                        contentDescription = "Add selected to playlist"
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = {
-                                        if (selectedSongs.isNotEmpty()) {
-                                            val snapshot = selectedSongs
-                                            clearAllSelections()
-                                            onSetSongsFavorite(snapshot, addToFavorites)
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("library_selection_favorite_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (addToFavorites) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
-                                        contentDescription = if (addToFavorites) "Add selected to favorites" else "Remove selected from favorites",
-                                        tint = if (addToFavorites) MaterialTheme.colorScheme.onSurfaceVariant
-                                        else MaterialTheme.colorScheme.primary
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = {
-                                        if (selectedSongs.isNotEmpty()) {
-                                            val snapshot = selectedSongs
-                                            clearAllSelections()
-                                            onShareSongs(snapshot)
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("library_selection_share_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Share,
-                                        contentDescription = "Share selected"
-                                    )
-                                }
-
-                                IconButton(
-                                    onClick = {
-                                        if (selectedSongs.isNotEmpty()) {
-                                            onDeleteSongs(selectedSongs)
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("library_selection_delete_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete selected"
-                                    )
-                                }
-                            }
-                            isPlaylistSelectionMode -> {
-                                IconButton(
-                                    onClick = {
-                                        if (selectedPlaylists.isNotEmpty()) {
-                                            val snapshot = selectedPlaylists
-                                            clearAllSelections()
-                                            if (onRequestDeletePlaylists != null) {
-                                                onRequestDeletePlaylists(snapshot)
-                                            } else {
-                                                snapshot.forEach { onDeletePlaylist(it.id) }
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("library_selection_delete_playlists_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete selected playlists"
-                                    )
-                                }
-                            }
-                            isAlbumSelectionMode -> {
-                                if (onPlayAlbums != null) {
-                                    IconButton(
-                                        onClick = {
-                                            if (selectedAlbums.isNotEmpty()) {
-                                                val snapshot = selectedAlbums
-                                                clearAllSelections()
-                                                onPlayAlbums(snapshot)
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("library_selection_play_albums_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.PlayArrow,
-                                            contentDescription = "Play selected albums"
-                                        )
-                                    }
-                                }
-                                if (onAddAlbumsToPlaylist != null) {
-                                    IconButton(
-                                        onClick = {
-                                            if (selectedAlbums.isNotEmpty()) {
-                                                val snapshot = selectedAlbums
-                                                clearAllSelections()
-                                                onAddAlbumsToPlaylist(snapshot)
-                                            }
-                                        },
-                                        modifier = Modifier.testTag("library_selection_albums_playlist_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                            contentDescription = "Add selected albums to playlist"
-                                        )
-                                    }
-                                }
-                            }
-                            isFolderSelectionMode -> {
-                                val shouldHide = selectedFolders.any { !it.isHidden }
-                                IconButton(
-                                    onClick = {
-                                        if (selectedFolders.isNotEmpty()) {
-                                            val snapshot = selectedFolders
-                                            clearAllSelections()
-                                            if (onSetFoldersHidden != null) {
-                                                onSetFoldersHidden(snapshot, shouldHide)
-                                            } else {
-                                                snapshot.forEach { folder ->
-                                                    if (folder.isHidden != shouldHide) {
-                                                        onToggleFolderHidden(folder)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("library_selection_toggle_folders_hidden_button")
-                                ) {
-                                    Icon(
-                                        imageVector = if (shouldHide) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = if (shouldHide) "Hide selected folders" else "Unhide selected folders"
-                                    )
-                                }
-                            }
-                        }
+                        StackedSelectionCount(
+                            count = activeSelectionCount,
+                            modifier = Modifier.testTag("library_selection_count"),
+                            numberTestTag = "library_selection_count_number",
+                            labelTestTag = "library_selection_count_label"
+                        )
                     }
                 } else {
                     Box(
@@ -641,7 +738,7 @@ fun LibraryHomeScreen(
                                     searchActive = false
                                 } else {
                                     searchActive = true
-                                    selectedTab = 0
+                                    animateToTab(0)
                                 }
                             },
                             modifier = Modifier.testTag("library_search_button")
@@ -675,15 +772,9 @@ fun LibraryHomeScreen(
 
                     val indicatorWidth = tabWidth * 0.72f
                     val indicatorInset = (tabWidth - indicatorWidth) / 2f
-                    val targetIndicatorOffset = tabWidth * selectedTab + indicatorInset
-                    val indicatorOffsetX by animateDpAsState(
-                        targetValue = targetIndicatorOffset,
-                        animationSpec = tween(
-                            durationMillis = TAB_TRANSITION_DURATION_MS,
-                            easing = FastOutSlowInEasing
-                        ),
-                        label = "library_tab_indicator_offset"
-                    )
+                    val fractionalPage = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                        .coerceIn(0f, tabs.lastIndex.toFloat())
+                    val indicatorOffsetX = tabWidth * fractionalPage + indicatorInset
 
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Box(
@@ -713,7 +804,7 @@ fun LibraryHomeScreen(
                                             .selectable(
                                                 selected = isSelected,
                                                 role = Role.Tab,
-                                                onClick = { selectedTab = idx }
+                                                onClick = { animateToTab(idx) }
                                             )
                                             .padding(horizontal = tabHorizontalPadding)
                                             .testTag("library_tab_${label.lowercase()}"),
@@ -761,33 +852,12 @@ fun LibraryHomeScreen(
                         .clipToBounds()
                         .testTag("library_content_container")
                 ) {
-                    AnimatedContent(
-                        targetState = selectedTab,
-                        transitionSpec = {
-                            val movingForward = targetState > initialState
-                            val enterOffset: (Int) -> Int = { fullWidth ->
-                                if (movingForward) fullWidth else -fullWidth
-                            }
-                            val exitOffset: (Int) -> Int = { fullWidth ->
-                                if (movingForward) -fullWidth else fullWidth
-                            }
-                            (slideInHorizontally(
-                                animationSpec = tween(
-                                    durationMillis = TAB_TRANSITION_DURATION_MS,
-                                    easing = FastOutSlowInEasing
-                                ),
-                                initialOffsetX = enterOffset
-                            ) togetherWith slideOutHorizontally(
-                                animationSpec = tween(
-                                    durationMillis = TAB_TRANSITION_DURATION_MS,
-                                    easing = FastOutSlowInEasing
-                                ),
-                                targetOffsetX = exitOffset
-                            )).using(SizeTransform(clip = true))
-                        },
-                        contentKey = { it },
-                        label = "library_tab_content_transition",
-                        modifier = Modifier.fillMaxSize()
+                    HorizontalPager(
+                        state = pagerState,
+                        beyondViewportPageCount = 0,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("library_horizontal_pager")
                     ) { tabIndex ->
                         when (tabIndex) {
                             0 -> Box(
@@ -797,8 +867,11 @@ fun LibraryHomeScreen(
                             ) {
                                 SongsTabContent(
                                     songs = songs,
+                                    listState = songsListState,
                                     currentSongId = currentSongId,
                                     isScanning = isScanning,
+                                    selectedFilter = selectedFilter,
+                                    onSelectFilter = onSelectFilter,
                                     sortOrder = sortOrder,
                                     sortDirection = sortDirection,
                                     onSelectSort = onSelectSort,
@@ -814,10 +887,17 @@ fun LibraryHomeScreen(
                                     isSelectionMode = isSongSelectionMode,
                                     selectedSongIds = selectedSongIds,
                                     onStartSelection = { songId ->
+                                        selectionModeTab = 0
                                         selectedSongIds = SongSelectionLogic.startSelection(selectedSongIds, songId)
                                     },
                                     onToggleSelection = { songId ->
                                         selectedSongIds = SongSelectionLogic.toggleSelection(selectedSongIds, songId)
+                                    },
+                                    onToggleSelectAll = {
+                                        selectedSongIds = SongSelectionLogic.toggleSelectAll(
+                                            current = selectedSongIds,
+                                            allKeys = songs.map { it.id }
+                                        )
                                     }
                                 )
                             }
@@ -828,8 +908,7 @@ fun LibraryHomeScreen(
                             ) {
                                 PlaylistsTabContent(
                                     playlists = playlists,
-                                    favoritesCount = favoritesCount,
-                                    onOpenFavorites = onOpenFavorites,
+                                    listState = playlistsListState,
                                     bottomContentPadding = bottomContentPadding,
                                     onCreatePlaylist = onRequestCreatePlaylist,
                                     onOpenPlaylist = onOpenPlaylist,
@@ -844,12 +923,22 @@ fun LibraryHomeScreen(
                                     },
                                     isSelectionMode = isPlaylistSelectionMode,
                                     selectedPlaylistIds = selectedPlaylistIds,
+                                    onStartPlaylistSelection = { id ->
+                                        selectionModeTab = 1
+                                        selectedPlaylistIds = selectedPlaylistIds + id
+                                    },
                                     onTogglePlaylistSelection = { id ->
                                         selectedPlaylistIds = if (id in selectedPlaylistIds) {
                                             selectedPlaylistIds - id
                                         } else {
                                             selectedPlaylistIds + id
                                         }
+                                    },
+                                    onToggleSelectAll = {
+                                        selectedPlaylistIds = SongSelectionLogic.toggleSelectAll(
+                                            current = selectedPlaylistIds,
+                                            allKeys = playlists.map { it.id }
+                                        )
                                     }
                                 )
                             }
@@ -860,16 +949,27 @@ fun LibraryHomeScreen(
                             ) {
                                 AlbumsTabContent(
                                     albums = albums,
+                                    listState = albumsListState,
                                     bottomContentPadding = bottomContentPadding,
                                     onOpenAlbum = onOpenAlbum,
                                     isSelectionMode = isAlbumSelectionMode,
                                     selectedAlbumNames = selectedAlbumNames,
+                                    onStartAlbumSelection = { name ->
+                                        selectionModeTab = 2
+                                        selectedAlbumNames = selectedAlbumNames + name
+                                    },
                                     onToggleAlbumSelection = { name ->
                                         selectedAlbumNames = if (name in selectedAlbumNames) {
                                             selectedAlbumNames - name
                                         } else {
                                             selectedAlbumNames + name
                                         }
+                                    },
+                                    onToggleSelectAll = {
+                                        selectedAlbumNames = SongSelectionLogic.toggleSelectAll(
+                                            current = selectedAlbumNames,
+                                            allKeys = albums.map { it.name }
+                                        )
                                     }
                                 )
                             }
@@ -881,6 +981,7 @@ fun LibraryHomeScreen(
                                 FoldersTabContent(
                                     folders = folders,
                                     displayed = displayedFolders,
+                                    listState = foldersListState,
                                     showHiddenFolders = showHiddenFolders,
                                     bottomContentPadding = bottomContentPadding,
                                     onAddCustomFolder = onAddCustomFolder,
@@ -889,12 +990,22 @@ fun LibraryHomeScreen(
                                     onOpenFolder = onOpenFolder,
                                     isSelectionMode = isFolderSelectionMode,
                                     selectedFolderPaths = selectedFolderPaths,
+                                    onStartFolderSelection = { path ->
+                                        selectionModeTab = 3
+                                        selectedFolderPaths = selectedFolderPaths + path
+                                    },
                                     onToggleFolderSelection = { path ->
                                         selectedFolderPaths = if (path in selectedFolderPaths) {
                                             selectedFolderPaths - path
                                         } else {
                                             selectedFolderPaths + path
                                         }
+                                    },
+                                    onToggleSelectAll = {
+                                        selectedFolderPaths = SongSelectionLogic.toggleSelectAll(
+                                            current = selectedFolderPaths,
+                                            allKeys = displayedFolders.map { it.path }
+                                        )
                                     }
                                 )
                             }
@@ -909,8 +1020,11 @@ fun LibraryHomeScreen(
 @Composable
 private fun SongsTabContent(
     songs: List<Song>,
+    listState: LazyListState,
     currentSongId: Long?,
     isScanning: Boolean,
+    selectedFilter: LibraryFilter,
+    onSelectFilter: (LibraryFilter) -> Unit,
     sortOrder: SortOrder,
     sortDirection: SortDirection,
     onSelectSort: (SortOrder) -> Unit,
@@ -926,54 +1040,138 @@ private fun SongsTabContent(
     isSelectionMode: Boolean,
     selectedSongIds: Set<Long>,
     onStartSelection: (Long) -> Unit,
-    onToggleSelection: (Long) -> Unit
+    onToggleSelection: (Long) -> Unit,
+    onToggleSelectAll: () -> Unit
 ) {
     var sortMenuOpen by remember { mutableStateOf(false) }
+    val songFilters = remember {
+        listOf(
+            Triple(LibraryFilter.ALL, "All", "songs_filter_all"),
+            Triple(LibraryFilter.FAVORITES, "Favourite", "songs_filter_favourite"),
+            Triple(LibraryFilter.RECENTLY_ADDED, "Recent Added", "songs_filter_recent_added")
+        )
+    }
+    val selectAllState = remember(selectedSongIds, songs) {
+        val visibleSelected = songs.count { it.id in selectedSongIds }
+        SongSelectionLogic.computeSelectAllState(visibleSelected, songs.size)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(68.dp)
                 .padding(horizontal = 16.dp)
                 .testTag("library_songs_sort_bar"),
-            contentAlignment = Alignment.CenterEnd
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box {
-                IconButton(
-                    onClick = { sortMenuOpen = true },
-                    modifier = Modifier.testTag("library_sort_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Sort,
-                        contentDescription = "Sort",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .testTag("library_sort_icon")
-                    )
-                }
-                DropdownMenu(
-                    expanded = sortMenuOpen,
-                    onDismissRequest = { sortMenuOpen = false }
-                ) {
-                    SortOrder.entries.forEach { order ->
-                        val marker = if (order == sortOrder) {
-                            if (sortDirection == SortDirection.ASC) " ↑" else " ↓"
-                        } else ""
-                        DropdownMenuItem(
-                            text = { Text("${order.label}$marker") },
-                            onClick = {
-                                sortMenuOpen = false
-                                onSelectSort(order)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("songs_filter_row"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                songFilters.forEach { (filter, label, tag) ->
+                    val isActive = selectedFilter == filter
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isActive) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        },
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isActive) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                            } else {
+                                Color.Transparent
                             }
+                        ),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onSelectFilter(filter) }
+                            .semantics { selected = isActive }
+                            .testTag(tag)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 11.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = if (isActive) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            if (isSelectionMode) {
+                SelectAllCircleButton(
+                    state = selectAllState,
+                    onClick = onToggleSelectAll,
+                    enabled = songs.isNotEmpty(),
+                    modifier = Modifier.testTag("library_selection_select_all_button")
+                )
+            } else {
+                Box {
+                    IconButton(
+                        onClick = { sortMenuOpen = true },
+                        modifier = Modifier.testTag("library_sort_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Sort,
+                            contentDescription = "Sort",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .testTag("library_sort_icon")
                         )
+                    }
+                    DropdownMenu(
+                        expanded = sortMenuOpen,
+                        onDismissRequest = { sortMenuOpen = false }
+                    ) {
+                        SortOrder.entries.forEach { order ->
+                            val marker = if (order == sortOrder) {
+                                if (sortDirection == SortDirection.ASC) " ↑" else " ↓"
+                            } else ""
+                            DropdownMenuItem(
+                                text = { Text("${order.label}$marker") },
+                                onClick = {
+                                    sortMenuOpen = false
+                                    onSelectSort(order)
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
 
         if (songs.isEmpty()) {
+            val emptyMessage = when {
+                isScanning -> "Scanning music library…"
+                selectedFilter == LibraryFilter.FAVORITES -> "No favourite songs yet."
+                selectedFilter == LibraryFilter.RECENTLY_ADDED -> "No recently added songs found."
+                else -> "No songs found."
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -981,10 +1179,16 @@ private fun SongsTabContent(
                     .padding(bottom = bottomContentPadding),
                 contentAlignment = Alignment.Center
             ) {
-                Text(if (isScanning) "Scanning music library…" else "No songs found.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+                Text(
+                    text = emptyMessage,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -1030,12 +1234,20 @@ private fun SongsTabContent(
 @Composable
 private fun AlbumsTabContent(
     albums: List<Album>,
+    listState: LazyListState,
     bottomContentPadding: Dp,
     onOpenAlbum: (Album) -> Unit,
     isSelectionMode: Boolean,
     selectedAlbumNames: Set<String>,
-    onToggleAlbumSelection: (String) -> Unit
+    onStartAlbumSelection: (String) -> Unit,
+    onToggleAlbumSelection: (String) -> Unit,
+    onToggleSelectAll: () -> Unit
 ) {
+    val selectAllState = remember(selectedAlbumNames, albums) {
+        val visibleSelected = albums.count { it.name in selectedAlbumNames }
+        SongSelectionLogic.computeSelectAllState(visibleSelected, albums.size)
+    }
+
     if (albums.isEmpty()) {
         Box(
             modifier = Modifier
@@ -1043,77 +1255,107 @@ private fun AlbumsTabContent(
                 .padding(bottom = bottomContentPadding),
             contentAlignment = Alignment.Center
         ) {
-            Text("No albums found.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+            Text(
+                text = "No albums found.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 32.dp)
+            )
         }
         return
     }
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("library_albums_list"),
-        contentPadding = PaddingValues(top = 6.dp, bottom = bottomContentPadding)
-    ) {
-        items(albums, key = { it.name }) { album ->
-            val isSelected = album.name in selectedAlbumNames
-            Row(
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (isSelectionMode) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                        else Color.Transparent
-                    )
-                    .combinedClickable(
-                        onClick = {
-                            if (isSelectionMode) onToggleAlbumSelection(album.name)
-                            else onOpenAlbum(album)
-                        },
-                        onLongClick = { onToggleAlbumSelection(album.name) }
-                    )
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .testTag("album_item_${album.name}"),
-                verticalAlignment = Alignment.CenterVertically
+                    .height(52.dp)
+                    .padding(horizontal = 16.dp)
+                    .testTag("library_albums_selection_bar"),
+                contentAlignment = Alignment.CenterEnd
             ) {
-                Box(
+                SelectAllCircleButton(
+                    state = selectAllState,
+                    onClick = onToggleSelectAll,
+                    modifier = Modifier.testTag("library_selection_select_all_button")
+                )
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("library_albums_list"),
+            contentPadding = PaddingValues(top = 6.dp, bottom = bottomContentPadding)
+        ) {
+            items(albums, key = { it.name }) { album ->
+                val isSelected = album.name in selectedAlbumNames
+                Row(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!album.artworkPath.isNullOrBlank()) {
-                        AsyncImage(
-                            model = File(album.artworkPath!!),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(48.dp)
+                        .fillMaxWidth()
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            else Color.Transparent
                         )
-                    } else {
-                        Icon(Icons.Default.Album, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(album.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${album.artist} • ${album.songCount} songs",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (isSelectionMode) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                        .combinedClickable(
+                            onClick = {
+                                if (isSelectionMode) onToggleAlbumSelection(album.name)
+                                else onOpenAlbum(album)
+                            },
+                            onLongClick = {
+                                if (isSelectionMode) onToggleAlbumSelection(album.name)
+                                else onStartAlbumSelection(album.name)
+                            }
+                        )
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .testTag("album_item_${album.name}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
-                        modifier = Modifier.size(48.dp),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = if (isSelected) "Selected" else "Not selected",
-                            tint = if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        if (!album.artworkPath.isNullOrBlank()) {
+                            AsyncImage(
+                                model = File(album.artworkPath!!),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(48.dp)
+                            )
+                        } else {
+                            Icon(Icons.Default.Album, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(album.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${album.artist} • ${album.songCount} songs",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    if (isSelectionMode) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier.size(48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = if (isSelected) "Selected" else "Not selected",
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -1126,6 +1368,7 @@ private fun AlbumsTabContent(
 private fun FoldersTabContent(
     folders: List<MusicFolder>,
     displayed: List<MusicFolder>,
+    listState: LazyListState,
     showHiddenFolders: Boolean,
     bottomContentPadding: Dp,
     onAddCustomFolder: () -> Unit,
@@ -1134,9 +1377,15 @@ private fun FoldersTabContent(
     onOpenFolder: (MusicFolder) -> Unit,
     isSelectionMode: Boolean,
     selectedFolderPaths: Set<String>,
-    onToggleFolderSelection: (String) -> Unit
+    onStartFolderSelection: (String) -> Unit,
+    onToggleFolderSelection: (String) -> Unit,
+    onToggleSelectAll: () -> Unit
 ) {
     val hiddenCount = folders.count { it.isHidden }
+    val selectAllState = remember(selectedFolderPaths, displayed) {
+        val visibleSelected = displayed.count { it.path in selectedFolderPaths }
+        SongSelectionLogic.computeSelectAllState(visibleSelected, displayed.size)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -1162,6 +1411,17 @@ private fun FoldersTabContent(
                 label = { Text("Hidden ($hiddenCount)") },
                 modifier = Modifier.testTag("library_hidden_folders_button")
             )
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            if (isSelectionMode) {
+                SelectAllCircleButton(
+                    state = selectAllState,
+                    onClick = onToggleSelectAll,
+                    enabled = displayed.isNotEmpty(),
+                    modifier = Modifier.testTag("library_selection_select_all_button")
+                )
+            }
         }
 
         if (displayed.isEmpty()) {
@@ -1171,10 +1431,16 @@ private fun FoldersTabContent(
                     .padding(bottom = bottomContentPadding),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No music folders found.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+                Text(
+                    text = "No music folders found.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomContentPadding)
             ) {
@@ -1192,7 +1458,10 @@ private fun FoldersTabContent(
                                     if (isSelectionMode) onToggleFolderSelection(folder.path)
                                     else onOpenFolder(folder)
                                 },
-                                onLongClick = { onToggleFolderSelection(folder.path) }
+                                onLongClick = {
+                                    if (isSelectionMode) onToggleFolderSelection(folder.path)
+                                    else onStartFolderSelection(folder.path)
+                                }
                             )
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                             .testTag("folder_item_${folder.name}"),
@@ -1221,6 +1490,7 @@ private fun FoldersTabContent(
                             )
                         }
                         if (isSelectionMode) {
+                            Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier.size(48.dp),
                                 contentAlignment = Alignment.Center
@@ -1251,8 +1521,7 @@ private fun FoldersTabContent(
 @Composable
 private fun PlaylistsTabContent(
     playlists: List<Playlist>,
-    favoritesCount: Int,
-    onOpenFavorites: (() -> Unit)?,
+    listState: LazyListState,
     bottomContentPadding: Dp,
     onCreatePlaylist: () -> Unit,
     onOpenPlaylist: (Playlist) -> Unit,
@@ -1261,8 +1530,15 @@ private fun PlaylistsTabContent(
     onRequestDeletePlaylist: (Playlist) -> Unit,
     isSelectionMode: Boolean,
     selectedPlaylistIds: Set<Long>,
-    onTogglePlaylistSelection: (Long) -> Unit
+    onStartPlaylistSelection: (Long) -> Unit,
+    onTogglePlaylistSelection: (Long) -> Unit,
+    onToggleSelectAll: () -> Unit
 ) {
+    val selectAllState = remember(selectedPlaylistIds, playlists) {
+        val visibleSelected = playlists.count { it.id in selectedPlaylistIds }
+        SongSelectionLogic.computeSelectAllState(visibleSelected, playlists.size)
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -1279,44 +1555,17 @@ private fun PlaylistsTabContent(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("New Playlist")
             }
-        }
 
-        if (onOpenFavorites != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !isSelectionMode, onClick = onOpenFavorites)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .testTag("library_favorites_entry"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Favorite,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Favorites",
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (favoritesCount == 1) "1 song" else "$favoritesCount songs",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+            Spacer(modifier = Modifier.weight(1f))
+
+            if (isSelectionMode) {
+                SelectAllCircleButton(
+                    state = selectAllState,
+                    onClick = onToggleSelectAll,
+                    enabled = playlists.isNotEmpty(),
+                    modifier = Modifier.testTag("library_selection_select_all_button")
                 )
             }
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
         }
 
         if (playlists.isEmpty()) {
@@ -1326,10 +1575,16 @@ private fun PlaylistsTabContent(
                     .padding(bottom = bottomContentPadding),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No playlists created.", color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp))
+                Text(
+                    text = "No playlists created.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
             }
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = bottomContentPadding)
             ) {
@@ -1349,7 +1604,10 @@ private fun PlaylistsTabContent(
                                     if (isSelectionMode) onTogglePlaylistSelection(playlist.id)
                                     else onOpenPlaylist(playlist)
                                 },
-                                onLongClick = { onTogglePlaylistSelection(playlist.id) }
+                                onLongClick = {
+                                    if (isSelectionMode) onTogglePlaylistSelection(playlist.id)
+                                    else onStartPlaylistSelection(playlist.id)
+                                }
                             )
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                             .testTag("playlist_item_${playlist.id}"),
@@ -1366,6 +1624,7 @@ private fun PlaylistsTabContent(
                             )
                         }
                         if (isSelectionMode) {
+                            Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier.size(48.dp),
                                 contentAlignment = Alignment.Center

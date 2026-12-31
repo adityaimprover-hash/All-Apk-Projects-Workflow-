@@ -16,11 +16,10 @@ import javax.inject.Singleton
 enum class PlayerTheme(val label: String) {
     MINIMAL("Minimal"),
     IMMERSIVE_ARTWORK("Immersive Full"),
-    VINYL("Vinyl"),
-    GRAFFITI_TRAIN("Graffiti Train");
+    VINYL("Vinyl");
 
     companion object {
-        val pickerOrder: List<PlayerTheme> = listOf(MINIMAL, IMMERSIVE_ARTWORK, VINYL, GRAFFITI_TRAIN)
+        val pickerOrder: List<PlayerTheme> = listOf(MINIMAL, IMMERSIVE_ARTWORK, VINYL)
 
         fun fromStoredName(stored: String?): PlayerTheme =
             entries.firstOrNull { it.name == stored } ?: MINIMAL

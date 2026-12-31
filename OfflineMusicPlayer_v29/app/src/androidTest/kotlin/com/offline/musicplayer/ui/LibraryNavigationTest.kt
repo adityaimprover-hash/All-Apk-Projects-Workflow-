@@ -254,18 +254,11 @@ class LibraryNavigationTest {
         assertEquals("[$screenWidth] Indicator must be centered under Songs initially", songsCenterX, indicatorCenterX, 1.5f)
         assertTrue("[$screenWidth] Indicator must sit below tab text", indicatorBounds.top.value >= songsTextBottom - 0.5f)
 
-        // 5. Filter chips and divider remain removed; Search & Sort sit in their relocated target zones (no duplicates)
-        composeRule.onNodeWithTag("library_filter_row").assertDoesNotExist()
-        composeRule.onNodeWithTag("library_filter_chips_region").assertDoesNotExist()
-        composeRule.onNodeWithTag("library_filter_chips_group").assertDoesNotExist()
-        composeRule.onNodeWithTag("library_filter_reserved_space").assertDoesNotExist()
-        listOf("all", "favorites", "recently_added", "recently_played").forEach { key ->
-            composeRule.onNodeWithTag("library_filter_$key").assertDoesNotExist()
-            composeRule.onNodeWithTag("library_filter_text_$key", useUnmergedTree = true).assertDoesNotExist()
-        }
-        listOf("All", "Favorites", "Recently Added", "Recently Played").forEach { label ->
-            composeRule.onNodeWithText(label).assertDoesNotExist()
-        }
+        // 5. V29 compact Songs filters (All / Favourite / Recent Added) sit cleanly inside Songs sort bar; no Recently Played
+        composeRule.onNodeWithTag("songs_filter_all").assertIsDisplayed()
+        composeRule.onNodeWithTag("songs_filter_favourite").assertIsDisplayed()
+        composeRule.onNodeWithTag("songs_filter_recent_added").assertIsDisplayed()
+        composeRule.onNodeWithText("Recently Played").assertDoesNotExist()
 
         assertEquals(
             "[$screenWidth fs=$fontScale] Songs sort bar must start directly below tab row (no divider)",

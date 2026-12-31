@@ -44,6 +44,15 @@ interface PlaylistDao {
     """)
     fun observeSongsInPlaylist(playlistId: Long): Flow<List<SongEntity>>
 
+    @Query("""
+        SELECT s.* FROM songs s
+        INNER JOIN playlist_songs ps ON s.id = ps.songId
+        WHERE ps.playlistId IN (:playlistIds)
+          AND s.folderPath NOT IN (SELECT folderPath FROM hidden_folders)
+        ORDER BY ps.playlistId ASC, ps.sortOrder ASC
+    """)
+    suspend fun getSongsInPlaylists(playlistIds: List<Long>): List<SongEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 

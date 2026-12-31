@@ -85,10 +85,6 @@ class PlayerThemeAndImmersiveTest {
         reopenedStore.selectTheme(PlayerTheme.VINYL)
         val thirdStore = SharedPreferencesPlayerThemeStore(context)
         assertEquals(PlayerTheme.VINYL, thirdStore.selectedTheme.value)
-
-        thirdStore.selectTheme(PlayerTheme.GRAFFITI_TRAIN)
-        val fourthStore = SharedPreferencesPlayerThemeStore(context)
-        assertEquals(PlayerTheme.GRAFFITI_TRAIN, fourthStore.selectedTheme.value)
     }
 
     @Test
@@ -212,71 +208,6 @@ class PlayerThemeAndImmersiveTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("now_playing_vinyl").assertIsDisplayed()
         composeRule.onNodeWithText("1:35").assertIsDisplayed()
-
-        composeRule.runOnUiThread { currentTheme = PlayerTheme.GRAFFITI_TRAIN }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("now_playing_graffiti_train").assertIsDisplayed()
-        composeRule.onNodeWithText("1:35").assertIsDisplayed()
-        composeRule.onNodeWithText("Midnight City").assertIsDisplayed()
-    }
-
-    @Test
-    fun graffitiTrainTheme_rendersLayeredStageAndWiresAllPlaybackControls() {
-        var playPauseClicks = 0
-        var nextClicks = 0
-        var prevClicks = 0
-        var shuffleClicks = 0
-        var repeatClicks = 0
-        var favoriteClicks = 0
-        var themePickerClicks = 0
-
-        val playbackState = PlaybackState(
-            currentSong = sampleSong(artworkPath = null),
-            isPlaying = true,
-            positionMs = 64_000L,
-            durationMs = 243_000L,
-            shuffleEnabled = false,
-            repeatMode = RepeatMode.OFF
-        )
-
-        composeRule.setContent {
-            MinimalTheme {
-                Box(modifier = Modifier.width(360.dp).height(740.dp)) {
-                    NowPlayingScreen(
-                        playbackState = playbackState,
-                        onBack = {},
-                        onPlayPause = { playPauseClicks++ },
-                        onNext = { nextClicks++ },
-                        onPrevious = { prevClicks++ },
-                        onSeek = {},
-                        onToggleShuffle = { shuffleClicks++ },
-                        onCycleRepeat = { repeatClicks++ },
-                        onToggleFavorite = { favoriteClicks++ },
-                        onShowSongInfo = {},
-                        selectedTheme = PlayerTheme.GRAFFITI_TRAIN,
-                        onOpenThemePicker = { themePickerClicks++ }
-                    )
-                }
-            }
-        }
-
-        composeRule.onNodeWithTag("now_playing_graffiti_train").assertIsDisplayed()
-        composeRule.onNodeWithTag("now_playing_artwork_content").assertIsDisplayed()
-        composeRule.onNodeWithTag("now_playing_play_pause").performClick()
-        composeRule.onNodeWithTag("now_playing_next").performClick()
-        composeRule.onNodeWithTag("now_playing_previous").performClick()
-        composeRule.onNodeWithTag("now_playing_shuffle").performClick()
-        composeRule.onNodeWithTag("now_playing_repeat").performClick()
-        composeRule.onNodeWithTag("now_playing_favorite_button").performClick()
-        composeRule.onNodeWithTag("now_playing_theme_picker_button").performClick()
-
-        assertEquals(1, playPauseClicks)
-        assertEquals(1, nextClicks)
-        assertEquals(1, prevClicks)
-        assertEquals(1, shuffleClicks)
-        assertEquals(1, repeatClicks)
-        assertEquals(1, favoriteClicks)
-        assertEquals(1, themePickerClicks)
     }
 
     @Test

@@ -18,12 +18,10 @@ import com.offline.musicplayer.core.model.RepeatMode
 import com.offline.musicplayer.core.model.Song
 import com.offline.musicplayer.ui.components.MiniPlayerBar
 import com.offline.musicplayer.ui.screens.CollectionDetailScreen
-import com.offline.musicplayer.ui.screens.DecoderDiagnosticsScreen
 import com.offline.musicplayer.ui.screens.NowPlayingScreen
 import com.offline.musicplayer.ui.screens.PlayerThemePickerScreen
 import com.offline.musicplayer.ui.theme.MinimalTheme
 import com.offline.musicplayer.ui.theme.PlayerTheme
-import com.offline.musicplayer.ui.viewmodel.DecoderDiagnosticsUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -305,7 +303,7 @@ class V28UiAlignmentAuditTest {
     }
 
     @Test
-    fun miniPlayerBar_andDecoderDiagnostics_alignCleanlyOn320dpNarrowScreen() {
+    fun miniPlayerBar_alignsCleanlyOn320dpNarrowScreen() {
         val songs = sampleSongs()
         val playback = PlaybackState(
             currentSong = songs[1],
@@ -319,15 +317,6 @@ class V28UiAlignmentAuditTest {
         composeRule.setContent {
             MinimalTheme {
                 Box(modifier = Modifier.width(320.dp).height(640.dp)) {
-                    DecoderDiagnosticsScreen(
-                        state = DecoderDiagnosticsUiState(),
-                        onBack = {},
-                        onRefresh = {},
-                        onClearResults = {},
-                        onRunAllTests = {},
-                        onRunSingleTest = {},
-                        onRunSingleTestWithUri = { _, _ -> }
-                    )
                     MiniPlayerBar(
                         playbackState = playback,
                         onOpenNowPlaying = {},

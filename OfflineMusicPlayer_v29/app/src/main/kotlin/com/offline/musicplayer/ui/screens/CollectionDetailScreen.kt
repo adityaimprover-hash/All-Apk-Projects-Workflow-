@@ -1,7 +1,6 @@
 package com.offline.musicplayer.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,23 +19,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistRemove
-import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +48,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.offline.musicplayer.core.model.Song
+import com.offline.musicplayer.ui.components.SelectAllCircleButton
+import com.offline.musicplayer.ui.components.SelectionMenuAction
+import com.offline.musicplayer.ui.components.SelectionTopBarActions
 import com.offline.musicplayer.ui.components.SongListItem
+import com.offline.musicplayer.ui.components.StackedSelectionCount
 import com.offline.musicplayer.ui.theme.AppWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,20 +81,34 @@ fun CollectionDetailScreen(
     onReorderSongs: ((List<Long>) -> Unit)? = null
 ) {
     val layoutDirection = LocalLayoutDirection.current
+    var isSelectionMode by remember { mutableStateOf(false) }
     var selectedSongIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var isReorderMode by remember { mutableStateOf(false) }
 
-    val isSelectionMode = selectedSongIds.isNotEmpty()
     val selectedSongs = remember(songs, selectedSongIds) {
         SongSelectionLogic.resolveSelectedSongs(songs, selectedSongIds)
     }
+    val selectAllState = remember(selectedSongs.size, songs.size) {
+        SongSelectionLogic.computeSelectAllState(selectedSongs.size, songs.size)
+    }
+
+    fun exitSelectionMode() {
+        isSelectionMode = false
+        selectedSongIds = SongSelectionLogic.clearSelection()
+    }
 
     LaunchedEffect(songs) {
-        if (selectedSongIds.isNotEmpty()) {
+        if (isSelectionMode && selectedSongIds.isNotEmpty()) {
             val pruned = SongSelectionLogic.pruneSelection(selectedSongIds, songs)
             if (pruned != selectedSongIds) {
                 selectedSongIds = pruned
+                if (pruned.isEmpty()) {
+                    isSelectionMode = false
+                }
             }
+        }
+        if (songs.isEmpty() && isSelectionMode) {
+            exitSelectionMode()
         }
         if (songs.size < 2 && isReorderMode) {
             isReorderMode = false
@@ -109,9 +117,93 @@ fun CollectionDetailScreen(
 
     BackHandler(enabled = isSelectionMode || isReorderMode) {
         if (isSelectionMode) {
-            selectedSongIds = SongSelectionLogic.clearSelection()
+            exitSelectionMode()
         } else if (isReorderMode) {
             isReorderMode = false
+        }
+    }
+
+    val moreActions = remember(
+        selectedSongs,
+        onAddToQueue,
+        onAddSongsToPlaylist,
+        onSetSongsFavorite,
+        onShareSongs,
+        onRemoveSongsFromPlaylist
+    ) {
+        val hasSelection = selectedSongs.isNotEmpty()
+        val addToFavorites = SongSelectionLogic.shouldAddToFavorites(selectedSongs)
+        buildList {
+            if (onAddToQueue != null) {
+                add(
+                    SelectionMenuAction(
+                        label = "Add to Queue",
+                        testTag = "collection_selection_queue_button",
+                        enabled = hasSelection,
+                        onClick = {
+                            val snapshot = selectedSongs
+                            exitSelectionMode()
+                            onAddToQueue(snapshot)
+                        }
+                    )
+                )
+            }
+            if (onAddSongsToPlaylist != null) {
+                add(
+                    SelectionMenuAction(
+                        label = "Add to Playlist",
+                        testTag = "collection_selection_playlist_button",
+                        enabled = hasSelection,
+                        onClick = {
+                            val snapshot = selectedSongs
+                            exitSelectionMode()
+                            onAddSongsToPlaylist(snapshot)
+                        }
+                    )
+                )
+            }
+            if (onSetSongsFavorite != null) {
+                add(
+                    SelectionMenuAction(
+                        label = if (addToFavorites) "Add to Favorites" else "Remove from Favorites",
+                        testTag = "collection_selection_favorite_button",
+                        enabled = hasSelection,
+                        onClick = {
+                            val snapshot = selectedSongs
+                            exitSelectionMode()
+                            onSetSongsFavorite(snapshot, addToFavorites)
+                        }
+                    )
+                )
+            }
+            if (onShareSongs != null) {
+                add(
+                    SelectionMenuAction(
+                        label = "Share",
+                        testTag = "collection_selection_share_button",
+                        enabled = hasSelection,
+                        onClick = {
+                            val snapshot = selectedSongs
+                            exitSelectionMode()
+                            onShareSongs(snapshot)
+                        }
+                    )
+                )
+            }
+            if (onRemoveSongsFromPlaylist != null) {
+                add(
+                    SelectionMenuAction(
+                        label = "Remove from Playlist",
+                        testTag = "collection_selection_remove_playlist_button",
+                        enabled = hasSelection,
+                        onClick = {
+                            val snapshot = selectedSongs
+                            exitSelectionMode()
+                            onRemoveSongsFromPlaylist(snapshot)
+                        }
+                    )
+                )
+            }
         }
     }
 
@@ -122,24 +214,20 @@ fun CollectionDetailScreen(
                 modifier = Modifier.testTag("collection_top_bar"),
                 windowInsets = AppWindowInsets.topBar,
                 title = {
-                    Text(
-                        text = when {
-                            isSelectionMode -> "${selectedSongs.size} selected"
-                            isReorderMode -> "Reorder Tracks"
-                            else -> title
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag(
-                            if (isSelectionMode) "collection_selection_count" else "collection_title"
+                    if (!isSelectionMode) {
+                        Text(
+                            text = if (isReorderMode) "Reorder Tracks" else title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("collection_title")
                         )
-                    )
+                    }
                 },
                 navigationIcon = {
                     IconButton(
                         onClick = {
                             when {
-                                isSelectionMode -> selectedSongIds = SongSelectionLogic.clearSelection()
+                                isSelectionMode -> exitSelectionMode()
                                 isReorderMode -> isReorderMode = false
                                 else -> onBack()
                             }
@@ -156,15 +244,22 @@ fun CollectionDetailScreen(
                     }
                 },
                 actions = {
-                    // Header holds at most 2 edit actions so collection titles never crowd or truncate prematurely.
                     when {
                         isSelectionMode -> {
-                            IconButton(
-                                onClick = { selectedSongIds = SongSelectionLogic.selectAll(songs) },
-                                modifier = Modifier.testTag("collection_selection_select_all")
-                            ) {
-                                Icon(Icons.Default.SelectAll, contentDescription = "Select all")
-                            }
+                            SelectionTopBarActions(
+                                showDelete = onDeleteSongs != null,
+                                deleteEnabled = selectedSongs.isNotEmpty(),
+                                onDelete = onDeleteSongs?.let { cb ->
+                                    {
+                                        if (selectedSongs.isNotEmpty()) {
+                                            cb(selectedSongs)
+                                        }
+                                    }
+                                },
+                                moreActions = moreActions,
+                                deleteTestTag = "collection_selection_delete_button",
+                                moreTestTag = "collection_selection_more_button"
+                            )
                         }
                         isReorderMode -> {
                             IconButton(
@@ -222,103 +317,35 @@ fun CollectionDetailScreen(
                     )
             ) {
                 if (isSelectionMode) {
-                    val addToFavorites = SongSelectionLogic.shouldAddToFavorites(selectedSongs)
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                            .padding(horizontal = 8.dp)
-                            .testTag("collection_selection_action_bar"),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("collection_selection_action_bar")
                     ) {
-                        if (onAddToQueue != null) {
-                            IconButton(
-                                onClick = {
-                                    val snapshot = selectedSongs
-                                    selectedSongIds = SongSelectionLogic.clearSelection()
-                                    onAddToQueue(snapshot)
-                                },
-                                modifier = Modifier.testTag("collection_selection_queue_button")
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "Add selected to queue")
-                            }
-                        }
-
-                        if (onAddSongsToPlaylist != null) {
-                            IconButton(
-                                onClick = {
-                                    val snapshot = selectedSongs
-                                    selectedSongIds = SongSelectionLogic.clearSelection()
-                                    onAddSongsToPlaylist(snapshot)
-                                },
-                                modifier = Modifier.testTag("collection_selection_playlist_button")
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Add selected to playlist")
-                            }
-                        }
-
-                        if (onSetSongsFavorite != null) {
-                            IconButton(
-                                onClick = {
-                                    val snapshot = selectedSongs
-                                    selectedSongIds = SongSelectionLogic.clearSelection()
-                                    onSetSongsFavorite(snapshot, addToFavorites)
-                                },
-                                modifier = Modifier.testTag("collection_selection_favorite_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (addToFavorites) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
-                                    contentDescription = if (addToFavorites) "Add selected to favorites" else "Remove selected from favorites",
-                                    tint = if (addToFavorites) MaterialTheme.colorScheme.onSurfaceVariant
-                                    else MaterialTheme.colorScheme.primary
+                        StackedSelectionCount(
+                            count = selectedSongs.size,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .testTag("collection_selection_count"),
+                            numberTestTag = "collection_selection_count_number",
+                            labelTestTag = "collection_selection_count_label"
+                        )
+                        SelectAllCircleButton(
+                            state = selectAllState,
+                            onClick = {
+                                selectedSongIds = SongSelectionLogic.toggleSelectAll(
+                                    current = selectedSongIds,
+                                    allKeys = songs.map { it.id }
                                 )
-                            }
-                        }
-
-                        if (onShareSongs != null) {
-                            IconButton(
-                                onClick = {
-                                    val snapshot = selectedSongs
-                                    selectedSongIds = SongSelectionLogic.clearSelection()
-                                    onShareSongs(snapshot)
-                                },
-                                modifier = Modifier.testTag("collection_selection_share_button")
-                            ) {
-                                Icon(Icons.Default.Share, contentDescription = "Share selected")
-                            }
-                        }
-
-                        if (onRemoveSongsFromPlaylist != null) {
-                            IconButton(
-                                onClick = {
-                                    val snapshot = selectedSongs
-                                    selectedSongIds = SongSelectionLogic.clearSelection()
-                                    onRemoveSongsFromPlaylist(snapshot)
-                                },
-                                modifier = Modifier.testTag("collection_selection_remove_playlist_button")
-                            ) {
-                                Icon(Icons.Default.PlaylistRemove, contentDescription = "Remove selected from playlist")
-                            }
-                        }
-
-                        if (onDeleteSongs != null) {
-                            IconButton(
-                                onClick = {
-                                    if (selectedSongs.isNotEmpty()) {
-                                        onDeleteSongs(selectedSongs)
-                                    }
-                                },
-                                modifier = Modifier.testTag("collection_selection_delete_button")
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete selected")
-                            }
-                        }
+                            },
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .testTag("collection_selection_select_all")
+                        )
                     }
-                    HorizontalDivider()
                 } else if (!isReorderMode) {
-                    // Balanced primary playback actions row for the collection
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -371,10 +398,11 @@ fun CollectionDetailScreen(
                             },
                             onLongClick = {
                                 if (!isReorderMode) {
-                                    selectedSongIds = if (isSelectionMode) {
-                                        SongSelectionLogic.toggleSelection(selectedSongIds, song.id)
+                                    if (isSelectionMode) {
+                                        selectedSongIds = SongSelectionLogic.toggleSelection(selectedSongIds, song.id)
                                     } else {
-                                        SongSelectionLogic.startSelection(selectedSongIds, song.id)
+                                        isSelectionMode = true
+                                        selectedSongIds = SongSelectionLogic.startSelection(selectedSongIds, song.id)
                                     }
                                 }
                             },

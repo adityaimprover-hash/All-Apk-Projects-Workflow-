@@ -2,8 +2,15 @@ package com.offline.musicplayer.ui.screens
 
 import com.offline.musicplayer.core.model.Song
 
+enum class SelectAllState {
+    NONE,
+    PARTIAL,
+    ALL_SELECTED
+}
+
 /**
- * Pure-Kotlin state transitions for Songs multi-selection mode.
+ * Pure-Kotlin state transitions for multi-selection across Songs, Playlists, Albums, Folders,
+ * and Collection Detail screens.
  */
 object SongSelectionLogic {
 
@@ -17,6 +24,21 @@ object SongSelectionLogic {
 
     fun clearSelection(): Set<Long> = emptySet()
 
+    fun computeSelectAllState(selectedCount: Int, totalCount: Int): SelectAllState = when {
+        totalCount <= 0 || selectedCount <= 0 -> SelectAllState.NONE
+        selectedCount >= totalCount -> SelectAllState.ALL_SELECTED
+        else -> SelectAllState.PARTIAL
+    }
+
+    fun <T> toggleSelectAll(current: Set<T>, allKeys: Collection<T>): Set<T> {
+        if (allKeys.isEmpty()) return emptySet()
+        return if (allKeys.all { it in current }) {
+            emptySet()
+        } else {
+            allKeys.toCollection(LinkedHashSet(allKeys.size))
+        }
+    }
+
     fun pruneSelection(current: Set<Long>, visibleSongs: List<Song>): Set<Long> {
         if (current.isEmpty()) return emptySet()
         val validIds = visibleSongs.asSequence().map { it.id }.toHashSet()
@@ -28,10 +50,16 @@ object SongSelectionLogic {
         return visibleSongs.filter { it.id in selectedIds }
     }
 
-    /**
-     * Returns true when tapping the bulk Favorites action should add all selected songs
-     * to Favorites, and false when every selected song is already a favorite (remove all).
-     */
     fun shouldAddToFavorites(selectedSongs: List<Song>): Boolean =
         selectedSongs.isNotEmpty() && selectedSongs.any { !it.isFavorite }
+
+    fun filterByQuery(songs: List<Song>, query: String): List<Song> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return songs
+        return songs.filter { song ->
+            song.title.contains(trimmed, ignoreCase = true) ||
+                song.artist.contains(trimmed, ignoreCase = true) ||
+                song.album.contains(trimmed, ignoreCase = true)
+        }
+    }
 }

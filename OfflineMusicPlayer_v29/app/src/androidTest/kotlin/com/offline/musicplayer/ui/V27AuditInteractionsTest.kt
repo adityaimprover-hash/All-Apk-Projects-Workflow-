@@ -12,6 +12,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -21,7 +23,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.offline.musicplayer.core.model.Album
-import com.offline.musicplayer.core.model.CustomScanFolder
 import com.offline.musicplayer.core.model.LibraryFilter
 import com.offline.musicplayer.core.model.MusicFolder
 import com.offline.musicplayer.core.model.PlaybackState
@@ -134,35 +135,19 @@ class V27AuditInteractionsTest {
     }
 
     @Test
-    fun settingsScreen_wiresEverySettingAndDisplaysV27AboutInfo() {
+    fun settingsScreen_wiresPreservedSettings_hidesRemovedItems_andDisplaysV29AboutInfo() {
         var settingsState by mutableStateOf(AppSettings())
-        var customFoldersState by mutableStateOf(
-            listOf(CustomScanFolder("content://tree/audio", "HiResAudio", 1_700_000_000L))
-        )
-        var themePickerOpened = false
-        var artworkCacheCleared = false
-        var diagnosticsOpened = false
-        var rescanClicked = false
 
         composeRule.setContent {
             MinimalTheme(themeMode = settingsState.themeMode) {
                 Box(modifier = Modifier.width(360.dp).height(760.dp)) {
                     SettingsScreen(
-                        isScanning = false,
                         onBack = {},
-                        onRescanLibrary = { rescanClicked = true },
-                        onAddCustomFolder = {},
-                        onOpenDecoderDiagnostics = { diagnosticsOpened = true },
                         appSettings = settingsState,
-                        selectedPlayerTheme = PlayerTheme.IMMERSIVE_ARTWORK,
-                        customFolders = customFoldersState,
                         onSelectAppThemeMode = { settingsState = settingsState.copy(themeMode = it) },
-                        onOpenPlayerThemePicker = { themePickerOpened = true },
                         onSetAutoScanOnLaunch = { settingsState = settingsState.copy(autoScanOnLaunch = it) },
                         onSetRestorePlaybackOnLaunch = { settingsState = settingsState.copy(restorePlaybackOnLaunch = it) },
-                        onSetRestartTrackThresholdSec = { settingsState = settingsState.copy(restartTrackThresholdSec = it) },
-                        onRemoveCustomFolder = { uri -> customFoldersState = customFoldersState.filterNot { it.treeUri == uri } },
-                        onClearArtworkCache = { artworkCacheCleared = true }
+                        onSetRestartTrackThresholdSec = { settingsState = settingsState.copy(restartTrackThresholdSec = it) }
                     )
                 }
             }
@@ -171,10 +156,6 @@ class V27AuditInteractionsTest {
         // Cycle App Theme: SYSTEM -> DARK
         composeRule.onNodeWithTag("settings_app_theme_row").performScrollTo().performClick()
         assertEquals(AppThemeMode.DARK, settingsState.themeMode)
-
-        // Open Player Theme Picker shortcut
-        composeRule.onNodeWithTag("settings_player_theme_row").performScrollTo().performClick()
-        assertTrue(themePickerOpened)
 
         // Toggle Restore Last Playback & cycle Previous Button threshold (3 -> 5)
         composeRule.onNodeWithTag("settings_restore_playback_row").performScrollTo().performClick()
@@ -186,19 +167,16 @@ class V27AuditInteractionsTest {
         composeRule.onNodeWithTag("settings_auto_scan_row").performScrollTo().performClick()
         assertFalse(settingsState.autoScanOnLaunch)
 
-        // Rescan & Remove Custom Folder & Clear Artwork Cache
-        composeRule.onNodeWithTag("settings_rescan_row").performScrollTo().performClick()
-        assertTrue(rescanClicked)
-        composeRule.onNodeWithTag("settings_remove_custom_folder_HiResAudio").performScrollTo().performClick()
-        assertTrue(customFoldersState.isEmpty())
-        composeRule.onNodeWithTag("settings_clear_artwork_cache_row").performScrollTo().performClick()
-        assertTrue(artworkCacheCleared)
+        // Removed settings must not appear in Settings UI
+        composeRule.onNodeWithText("Rescan Music Library").assertDoesNotExist()
+        composeRule.onNodeWithText("Add Music Folder").assertDoesNotExist()
+        composeRule.onNodeWithText("Now Playing Theme").assertDoesNotExist()
+        composeRule.onNodeWithText("Clear Artwork Cache").assertDoesNotExist()
+        composeRule.onNodeWithText("Decoder Diagnostics").assertDoesNotExist()
 
-        // Decoder Diagnostics & V27 About info
-        composeRule.onNodeWithTag("settings_diagnostics_row").performScrollTo().performClick()
-        assertTrue(diagnosticsOpened)
+        // V29 About info
         composeRule.onNodeWithTag("settings_about_row").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Version V29 (Build 29) • Independent FFmpeg 7.1 + TagLib 2.x + Media3").assertIsDisplayed()
+        composeRule.onNodeWithText("Version V29 (Build 29) • Offline Audio Player").assertIsDisplayed()
     }
 
     @Test
@@ -267,11 +245,13 @@ class V27AuditInteractionsTest {
         composeRule.onNodeWithTag("song_item_2").performTouchInput { longClick() }
         composeRule.onNodeWithTag("collection_selection_count").assertIsDisplayed()
         composeRule.onNodeWithTag("collection_selection_select_all").performClick()
-        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("2 selected").assertIsDisplayed()
+        composeRule.onNodeWithTag("collection_selection_more_button").performClick()
         composeRule.onNodeWithTag("collection_selection_queue_button").performClick()
         assertEquals(listOf(2L, 1L), queuedSongIds)
 
         composeRule.onNodeWithTag("song_item_1").performTouchInput { longClick() }
+        composeRule.onNodeWithTag("collection_selection_more_button").performClick()
         composeRule.onNodeWithTag("collection_selection_remove_playlist_button").performClick()
         assertEquals(listOf(1L), bulkRemovedIds)
     }
@@ -288,7 +268,6 @@ class V27AuditInteractionsTest {
             MusicFolder("/storage/Podcasts", "Podcasts", 2, false)
         )
 
-        var favoritesOpened = false
         var playedAlbumNames: List<String> = emptyList()
         var hiddenFolderPaths: List<String> = emptyList()
         var pendingDeletePlaylists by mutableStateOf<List<Playlist>>(emptyList())
@@ -328,8 +307,6 @@ class V27AuditInteractionsTest {
                         onShareSong = {},
                         onDeleteSong = {},
                         onOpenSettings = {},
-                        favoritesCount = 1,
-                        onOpenFavorites = { favoritesOpened = true },
                         onRequestDeletePlaylists = { pendingDeletePlaylists = it },
                         onPlayAlbums = { playedAlbumNames = it.map { a -> a.name } },
                         onSetFoldersHidden = { list, hide -> if (hide) hiddenFolderPaths = list.map { f -> f.path } }
@@ -350,33 +327,34 @@ class V27AuditInteractionsTest {
             }
         }
 
-        // Playlists tab: Favorites entry + long-press playlist bulk delete confirmation
+        // Playlists tab: Favorites entry removed in V29; long-press playlist bulk delete confirmation
         composeRule.onNodeWithTag("library_tab_playlists").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("library_favorites_entry").assertIsDisplayed().performClick()
-        assertTrue(favoritesOpened)
+        composeRule.onNodeWithTag("library_favorites_entry").assertDoesNotExist()
 
         composeRule.onNodeWithTag("playlist_item_10").performTouchInput { longClick() }
-        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("1 selected").assertIsDisplayed()
         composeRule.onNodeWithTag("library_selection_delete_playlists_button").performClick()
         composeRule.onNodeWithTag("delete_playlists_dialog").assertIsDisplayed()
         composeRule.onNodeWithTag("delete_playlists_confirm").performClick()
         assertEquals(listOf(10L), confirmedDeletedPlaylistIds)
 
-        // Albums tab: long-press multi-select & Play Selected Albums
+        // Albums tab: long-press multi-select & Play Selected Albums via More menu
         composeRule.onNodeWithTag("library_tab_albums").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("album_item_Album Alpha").performTouchInput { longClick() }
         composeRule.onNodeWithTag("album_item_Album Beta").performClick()
-        composeRule.onNodeWithText("2 selected").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("2 selected").assertIsDisplayed()
+        composeRule.onNodeWithTag("library_selection_more_button").performClick()
         composeRule.onNodeWithTag("library_selection_play_albums_button").performClick()
         assertEquals(listOf("Album Alpha", "Album Beta"), playedAlbumNames)
 
-        // Folders tab: long-press multi-select & Hide Selected Folders
+        // Folders tab: long-press multi-select & Hide Selected Folders via More menu
         composeRule.onNodeWithTag("library_tab_folders").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("folder_item_Podcasts").performTouchInput { longClick() }
-        composeRule.onNodeWithText("1 selected").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("1 selected").assertIsDisplayed()
+        composeRule.onNodeWithTag("library_selection_more_button").performClick()
         composeRule.onNodeWithTag("library_selection_toggle_folders_hidden_button").performClick()
         assertEquals(listOf("/storage/Podcasts"), hiddenFolderPaths)
     }

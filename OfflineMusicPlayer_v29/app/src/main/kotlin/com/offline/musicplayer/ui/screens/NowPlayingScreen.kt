@@ -76,7 +76,6 @@ import com.offline.musicplayer.ui.components.ConditionalMarqueeText
 import com.offline.musicplayer.ui.components.formatDuration
 import com.offline.musicplayer.ui.components.rememberDynamicArtworkColors
 import com.offline.musicplayer.ui.theme.AppWindowInsets
-import com.offline.musicplayer.ui.screens.graffiti.GraffitiTrainPlayerContent
 import com.offline.musicplayer.ui.theme.PlayerTheme
 import java.io.File
 
@@ -185,22 +184,6 @@ fun NowPlayingScreen(
             PlayerTheme.VINYL -> VinylPlayerContent(
                 playbackState = playbackState,
                 palette = dynamicPalette,
-                onBack = onBack,
-                onOpenThemePicker = onOpenThemePicker,
-                onOpenQueue = onOpenQueue,
-                onPlayPause = onPlayPause,
-                onNext = onNext,
-                onPrevious = onPrevious,
-                onSeek = onSeek,
-                onToggleShuffle = onToggleShuffle,
-                onCycleRepeat = onCycleRepeat,
-                onToggleFavorite = onToggleFavorite,
-                onShowSongInfo = onShowSongInfo,
-                isPreviewMode = isPreviewMode,
-                isInteractive = isInteractive
-            )
-            PlayerTheme.GRAFFITI_TRAIN -> GraffitiTrainPlayerContent(
-                playbackState = playbackState,
                 onBack = onBack,
                 onOpenThemePicker = onOpenThemePicker,
                 onOpenQueue = onOpenQueue,

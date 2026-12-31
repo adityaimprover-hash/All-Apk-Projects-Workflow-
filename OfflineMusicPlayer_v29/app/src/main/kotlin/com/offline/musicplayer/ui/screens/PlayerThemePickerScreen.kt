@@ -143,7 +143,6 @@ fun PlayerThemePickerScreen(
         PlayerTheme.MINIMAL -> palette.darkBackdrop to Color(0xFF0E0E12)
         PlayerTheme.IMMERSIVE_ARTWORK -> Color(0xFF10203A) to Color(0xFF242632)
         PlayerTheme.VINYL -> Color(0xFF28203B) to Color(0xFF472A1D)
-        PlayerTheme.GRAFFITI_TRAIN -> Color(0xFF152542) to Color(0xFF2B1835)
     }
 
     val themeBgTop by animateColorAsState(

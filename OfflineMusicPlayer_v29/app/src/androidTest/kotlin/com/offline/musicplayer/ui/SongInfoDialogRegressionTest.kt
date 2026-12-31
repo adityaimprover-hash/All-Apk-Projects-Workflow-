@@ -322,11 +322,7 @@ class SongInfoDialogRegressionTest {
 
                         composable("settings") {
                             SettingsScreen(
-                                isScanning = false,
-                                onBack = { navController.popBackStack() },
-                                onRescanLibrary = {},
-                                onAddCustomFolder = {},
-                                onOpenDecoderDiagnostics = {}
+                                onBack = { navController.popBackStack() }
                             )
                         }
                     }
@@ -363,7 +359,7 @@ class SongInfoDialogRegressionTest {
         assertNull("Immediate Settings tap after leaving Now Playing must never open Song Information", infoDialogSong)
         composeRule.onNodeWithText("Song Information").assertDoesNotExist()
         composeRule.onNodeWithText("Settings").assertIsDisplayed()
-        composeRule.onNodeWithText("Rescan Music Library").assertIsDisplayed()
+        composeRule.onNodeWithText("Auto-Scan on Launch").assertIsDisplayed()
     }
 
     @Test

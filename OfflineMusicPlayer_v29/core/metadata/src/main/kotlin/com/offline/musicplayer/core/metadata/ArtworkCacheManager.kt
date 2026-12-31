@@ -102,27 +102,6 @@ class ArtworkCacheManager @Inject constructor(
         }
     }
 
-    /**
-     * Removes all cached embedded artwork files and clears the in-memory hash cache.
-     * Returns (deletedFileCount, freedBytes).
-     */
-    fun clearCache(): Pair<Int, Long> {
-        hashToPathCache.clear()
-        val files = cacheDir.listFiles() ?: return 0 to 0L
-        var deletedCount = 0
-        var freedBytes = 0L
-        for (file in files) {
-            if (file.isFile) {
-                val len = file.length().coerceAtLeast(0L)
-                if (file.delete()) {
-                    deletedCount++
-                    freedBytes += len
-                }
-            }
-        }
-        return deletedCount to freedBytes
-    }
-
     companion object {
         private val HEX_CHARS = charArrayOf(
             '0', '1', '2', '3', '4', '5', '6', '7',

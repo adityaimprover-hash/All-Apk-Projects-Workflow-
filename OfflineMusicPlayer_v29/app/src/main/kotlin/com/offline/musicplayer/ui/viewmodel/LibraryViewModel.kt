@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.offline.musicplayer.core.audio.controller.PlaybackController
 import com.offline.musicplayer.core.data.repository.MusicRepository
+import com.offline.musicplayer.core.data.repository.MusicRepositoryImpl
 import com.offline.musicplayer.core.data.scanner.ScanProgress
 import com.offline.musicplayer.core.data.storage.DeletePreparationResult
 import com.offline.musicplayer.core.data.storage.SongFileManager
@@ -20,7 +21,7 @@ import com.offline.musicplayer.core.model.Playlist
 import com.offline.musicplayer.core.model.Song
 import com.offline.musicplayer.core.model.SortDirection
 import com.offline.musicplayer.core.model.SortOrder
-import com.offline.musicplayer.ui.components.formatFileSize
+import com.offline.musicplayer.ui.screens.SongSelectionLogic
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,6 +77,8 @@ class LibraryViewModel @Inject constructor(
     private val _libraryFilter = MutableStateFlow(LibraryFilter.ALL)
     val libraryFilter: StateFlow<LibraryFilter> = _libraryFilter.asStateFlow()
 
+    private val _recentAddedExplicitSort = MutableStateFlow(false)
+
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
 
@@ -92,16 +96,37 @@ class LibraryViewModel @Inject constructor(
         _searchQuery,
         _sortOrder,
         _sortDirection,
-        _libraryFilter
-    ) { query, order, dir, filter ->
-        QueryParams(query, order, dir, filter)
+        _libraryFilter,
+        _recentAddedExplicitSort
+    ) { query, order, dir, filter, recentExplicitSort ->
+        QueryParams(query, order, dir, filter, recentExplicitSort)
     }.flatMapLatest { p ->
-        when {
-            p.query.isNotBlank() -> repository.searchSongs(p.query, p.order, p.direction)
-            p.filter == LibraryFilter.FAVORITES -> repository.observeFavorites()
-            p.filter == LibraryFilter.RECENTLY_ADDED -> repository.observeRecentlyAdded()
-            p.filter == LibraryFilter.RECENTLY_PLAYED -> repository.observeRecentlyPlayed()
-            else -> repository.observeSongs(p.order, p.direction)
+        when (p.filter) {
+            LibraryFilter.ALL -> {
+                if (p.query.isNotBlank()) repository.searchSongs(p.query, p.order, p.direction)
+                else repository.observeSongs(p.order, p.direction)
+            }
+            LibraryFilter.FAVORITES -> {
+                repository.observeFavorites().map { favs ->
+                    val filtered = SongSelectionLogic.filterByQuery(favs, p.query)
+                    MusicRepositoryImpl.sortSongs(filtered, p.order, p.direction)
+                }
+            }
+            LibraryFilter.RECENTLY_ADDED -> {
+                repository.observeRecentlyAdded().map { recent ->
+                    val filtered = SongSelectionLogic.filterByQuery(recent, p.query)
+                    if (p.recentAddedExplicitSort) {
+                        MusicRepositoryImpl.sortSongs(filtered, p.order, p.direction)
+                    } else {
+                        filtered
+                    }
+                }
+            }
+            LibraryFilter.RECENTLY_PLAYED -> {
+                repository.observeRecentlyPlayed().map { played ->
+                    SongSelectionLogic.filterByQuery(played, p.query)
+                }
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -146,10 +171,16 @@ class LibraryViewModel @Inject constructor(
             _sortOrder.value = order
             _sortDirection.value = SortDirection.ASC
         }
+        if (_libraryFilter.value == LibraryFilter.RECENTLY_ADDED) {
+            _recentAddedExplicitSort.value = true
+        }
     }
 
     fun onSelectFilter(filter: LibraryFilter) {
         _libraryFilter.value = filter
+        if (filter == LibraryFilter.RECENTLY_ADDED) {
+            _recentAddedExplicitSort.value = false
+        }
     }
 
     fun toggleShowHiddenFolders() {
@@ -192,25 +223,6 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    fun clearArtworkCache() {
-        viewModelScope.launch {
-            try {
-                val (count, bytes) = repository.clearArtworkCache()
-                val msg = if (count > 0) {
-                    "Cleared $count cached artworks (${formatFileSize(bytes)}). Rescanning artwork…"
-                } else {
-                    "Artwork cache is already empty."
-                }
-                _events.emit(LibraryEvent.ShowMessage(msg))
-                if (count > 0) {
-                    scanLibrary(silent = true)
-                }
-            } catch (e: Exception) {
-                _events.emit(LibraryEvent.ShowMessage("Could not clear artwork cache: ${e.message}"))
-            }
-        }
-    }
-
     fun addCustomFolder(treeUri: Uri) {
         viewModelScope.launch {
             try {
@@ -229,26 +241,6 @@ class LibraryViewModel @Inject constructor(
                 scanLibrary(silent = false)
             } catch (e: Exception) {
                 _events.emit(LibraryEvent.ShowMessage("Could not add folder: ${e.message}"))
-            }
-        }
-    }
-
-    fun removeCustomFolder(treeUri: String) {
-        viewModelScope.launch {
-            try {
-                repository.removeCustomFolder(treeUri)
-                try {
-                    val uri = Uri.parse(treeUri)
-                    context.contentResolver.releasePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                } catch (_: Exception) {
-                }
-                _events.emit(LibraryEvent.ShowMessage("Custom folder removed."))
-                scanLibrary(silent = true)
-            } catch (e: Exception) {
-                _events.emit(LibraryEvent.ShowMessage("Could not remove folder: ${e.message}"))
             }
         }
     }
@@ -339,6 +331,36 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun playPlaylists(playlists: List<Playlist>) {
+        val ids = playlists.map { it.id }.distinct()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val tracks = repository.getSongsInPlaylists(ids)
+            if (tracks.isEmpty()) {
+                _events.emit(LibraryEvent.ShowMessage("Selected playlists are empty."))
+            } else {
+                playbackController.playSongs(tracks, 0)
+            }
+        }
+    }
+
+    fun addPlaylistsToQueue(playlists: List<Playlist>) {
+        val ids = playlists.map { it.id }.distinct()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val tracks = repository.getSongsInPlaylists(ids)
+            if (tracks.isEmpty()) {
+                _events.emit(LibraryEvent.ShowMessage("Selected playlists are empty."))
+            } else {
+                val added = playbackController.addToQueue(tracks)
+                if (added > 0) {
+                    val label = if (added == 1) "1 song" else "$added songs"
+                    _events.emit(LibraryEvent.ShowMessage("Added $label to queue."))
+                }
+            }
+        }
+    }
+
     fun playAlbums(albums: List<Album>) {
         val names = albums.map { it.name }.distinct()
         if (names.isEmpty()) return
@@ -352,6 +374,23 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun addAlbumsToQueue(albums: List<Album>) {
+        val names = albums.map { it.name }.distinct()
+        if (names.isEmpty()) return
+        viewModelScope.launch {
+            val tracks = repository.getSongsByAlbums(names)
+            if (tracks.isEmpty()) {
+                _events.emit(LibraryEvent.ShowMessage("No songs found in selected albums."))
+            } else {
+                val added = playbackController.addToQueue(tracks)
+                if (added > 0) {
+                    val label = if (added == 1) "1 song" else "$added songs"
+                    _events.emit(LibraryEvent.ShowMessage("Added $label to queue."))
+                }
+            }
+        }
+    }
+
     fun resolveSongsForAlbums(albums: List<Album>, onResolved: (List<Song>) -> Unit) {
         val names = albums.map { it.name }.distinct()
         if (names.isEmpty()) return
@@ -361,6 +400,19 @@ class LibraryViewModel @Inject constructor(
                 _events.emit(LibraryEvent.ShowMessage("No songs found in selected albums."))
             } else {
                 onResolved(tracks)
+            }
+        }
+    }
+
+    fun playFolders(folders: List<MusicFolder>) {
+        val paths = folders.map { it.path }.distinct()
+        if (paths.isEmpty()) return
+        viewModelScope.launch {
+            val tracks = repository.getSongsByFolders(paths)
+            if (tracks.isEmpty()) {
+                _events.emit(LibraryEvent.ShowMessage("No audio files found in selected folders."))
+            } else {
+                playbackController.playSongs(tracks, 0)
             }
         }
     }
@@ -587,6 +639,7 @@ class LibraryViewModel @Inject constructor(
         val query: String,
         val order: SortOrder,
         val direction: SortDirection,
-        val filter: LibraryFilter
+        val filter: LibraryFilter,
+        val recentAddedExplicitSort: Boolean
     )
 }

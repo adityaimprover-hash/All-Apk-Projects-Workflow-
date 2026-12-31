@@ -141,8 +141,12 @@ interface SongDao {
     """)
     suspend fun getSongsByAlbums(albumNames: List<String>): List<SongEntity>
 
-    @Query("UPDATE songs SET artworkPath = NULL, dateModifiedSec = :pendingSentinel")
-    suspend fun markAllArtworkPending(pendingSentinel: Long)
+    @Query("""
+        SELECT * FROM songs
+        WHERE folderPath IN (:folderPaths)
+        ORDER BY LOWER(folderName) ASC, LOWER(title) ASC
+    """)
+    suspend fun getSongsByFolders(folderPaths: List<String>): List<SongEntity>
 
     @Query("SELECT COUNT(*) FROM songs")
     suspend fun getSongCount(): Int
